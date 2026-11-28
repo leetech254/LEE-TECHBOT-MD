@@ -53,6 +53,10 @@ test('Orbit Growth command parser accepts configured and prefixless forms with w
   assert.deepEqual(orbit.parsePrefixlessControl('orbitgrowth off', { prefix: '.' }), { action: 'off' })
   assert.deepEqual(orbit.parsePrefixlessControl('.orbit growth status', { prefix: '.' }), { action: 'status' })
   assert.deepEqual(orbit.parseCommand('orbit growth off', { prefix: 'none' }), { action: 'off' })
+  assert.deepEqual(orbit.parseCustomerQuestion('Where is my order?'), { topic: 'order_status', orderId: null })
+  assert.deepEqual(orbit.parseCustomerQuestion('Where is my order OG-12345?'), { topic: 'order_status', orderId: 'OG-12345' })
+  assert.deepEqual(orbit.parseCustomerQuestion('How do M-Pesa payments work?'), { topic: 'payment' })
+  assert.deepEqual(orbit.parseCustomerQuestion('Do I need to share my password?'), { topic: 'security' })
   assert.equal(orbit.parsePrefixlessRequest('Where is my order?'), null)
 })
 
@@ -89,6 +93,66 @@ test('owner/sudo can toggle Orbit Growth without a prefix and customer lookups p
     global.fetch = originalFetch
     fs.rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('order formatting includes Nairobi order and completion times with a readable status', () => {
+  const text = orbit.formatOrder({ order: {
+    orderId: 'OG-77',
+    status: 'completed_successfully',
+    createdAt: '2026-11-28T12:00:00Z',
+    completedAt: '2026-11-28T15:30:00Z'
+  } })
+  assert.match(text, /Status: \*Completed Successfully\*/)
+  assert.match(text, /Ordered: 28 Nov 2026, 15:00 GMT\+3/)
+  assert.match(text, /Completed: 28 Nov 2026, 18:30 GMT\+3/)
+})
+
+test('customer is prompted for an order ID and can switch to all orders with checkout email', async () => {
+  const jid = '254700000001@s.whatsapp.net'
+  const sock = fakeSocket()
+  const message = { key: { remoteJid: jid }, message: { conversation: 'track my order' } }
+  const originalFetch = global.fetch
+  const originalApiKey = process.env.ORBIT_GROWTH_API_KEY
+  process.env.ORBIT_GROWTH_API_KEY = 'unit-test-key'
+  let request
+  global.fetch = async (url, options) => {
+    request = { url, options }
+    return fakeResponse({ orders: [{ orderId: 'OG-1', status: 'Processing' }] })
+  }
+  try {
+    await orbit.orbitGrowthCommand(sock, jid, message, 'track my order', { isGroup: false, prefix: '!' })
+    assert.match(sock.sent.at(-1).payload.text, /reply with your Orbit Growth order ID/i)
+    assert.deepEqual(orbit.parsePendingCustomerInput(jid, 'OG-991'), { action: 'order', rest: 'OG-991' })
+    assert.deepEqual(orbit.parsePendingCustomerInput(jid, 'all'), { action: 'orders', rest: '' })
+
+    await orbit.orbitGrowthCommand(sock, jid, message, 'order all', { isGroup: false, prefix: '!' })
+    assert.match(sock.sent.at(-1).payload.text, /email address you used at checkout/i)
+    assert.deepEqual(orbit.parsePendingCustomerInput(jid, 'lee@example.com'), { action: 'orders', rest: 'lee@example.com' })
+    await orbit.orbitGrowthCommand(sock, jid, message, 'orders lee@example.com', { isGroup: false, prefix: '!' })
+    assert.deepEqual(JSON.parse(request.options.body), { customerEmail: 'lee@example.com' })
+    assert.match(sock.sent.at(-1).payload.text, /ORDER SUMMARY/)
+  } finally {
+    global.fetch = originalFetch
+    if (originalApiKey === undefined) delete process.env.ORBIT_GROWTH_API_KEY
+    else process.env.ORBIT_GROWTH_API_KEY = originalApiKey
+    orbit.clearPendingCustomerLookup(jid)
+  }
+})
+
+test('common Orbit Growth FAQ questions receive accurate automatic answers', async () => {
+  const sock = fakeSocket()
+  const jid = '254700000001@s.whatsapp.net'
+  const message = { key: { remoteJid: jid }, message: { conversation: 'How long will delivery take?' } }
+  await orbit.orbitGrowthCommand(sock, jid, message, '.orbit faq order_status', { isGroup: false, prefix: '.' })
+  assert.match(sock.sent.at(-1).payload.text, /reply with your order ID/i)
+  assert.match(sock.sent.at(-1).payload.text, /WhatsApp channel/i)
+
+  await orbit.orbitGrowthCommand(sock, jid, message, '.orbit faq payment', { isGroup: false, prefix: '.' })
+  assert.match(sock.sent.at(-1).payload.text, /M-Pesa and card top-ups/i)
+  assert.match(sock.sent.at(-1).payload.text, /payment-provider confirmation/i)
+
+  await orbit.orbitGrowthCommand(sock, jid, message, '.orbit faq security', { isGroup: false, prefix: '.' })
+  assert.match(sock.sent.at(-1).payload.text, /Never share your social-media password/i)
 })
 
 test('customer can privately look up an order by ID and receives a concise, privacy-conscious response', async () => {
@@ -221,7 +285,7 @@ test('unfiltered all-orders request asks for an email and makes no API call', as
     const message = { key: { remoteJid: jid }, message: { conversation: 'order all' } }
     await orbit.orbitGrowthCommand(sock, jid, message, 'order all', { isGroup: false, prefix: '!' })
     assert.equal(called, false)
-    assert.match(sock.sent[0].payload.text, /include the email used at checkout/i)
+    assert.match(sock.sent[0].payload.text, /reply with the email address you used at checkout/i)
   } finally {
     global.fetch = originalFetch
   }

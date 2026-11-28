@@ -7,6 +7,8 @@ const ORDERS_LOOKUP_PATH = '/api/integrations/whatsapp/v1/orders/lookup'
 const SUPPORT_REPLY_PATH = '/api/integrations/whatsapp/v1/support/reply'
 const REQUEST_TIMEOUT_MS = 15000
 const MAX_REPLY_LENGTH = 2000
+const PENDING_LOOKUP_TTL_MS = 10 * 60 * 1000
+const pendingCustomerLookups = new Map()
 
 function configuredPrefix(context = {}) {
   const value = Object.prototype.hasOwnProperty.call(context, 'prefix')
@@ -92,10 +94,19 @@ function shorten(value, max = 180) {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
-function displayDate(value) {
+function displayDateTime(value) {
   if (!value) return null
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? shorten(value, 48) : date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  const timestamp = typeof value === 'number' && Math.abs(value) < 1e12 ? value * 1000 : value
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return shorten(value, 48)
+  const dateOnly = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())
+  const options = { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Nairobi' }
+  if (!dateOnly) Object.assign(options, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
+  return new Intl.DateTimeFormat('en-GB', options).format(date)
+}
+
+function formatStatus(value) {
+  return shorten(value, 80).replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
 }
 
 function unwrapOrder(data) {
@@ -129,8 +140,10 @@ function formatOrder(data) {
   const order = unwrapOrder(data)
   if (!order) return '📦 No matching order was found. Check the order ID and try again.'
   const orderId = pick(order, ['orderId', 'order_id', 'number', 'orderNumber', 'id'])
-  const status = pick(order, ['status', 'orderStatus', 'order_status'])
-  const placed = displayDate(pick(order, ['createdAt', 'created_at', 'placedAt', 'orderDate', 'date']))
+  const status = formatStatus(pick(order, ['status', 'orderStatus', 'order_status']) || '')
+  const placed = displayDateTime(pick(order, ['createdAt', 'created_at', 'placedAt', 'orderedAt', 'ordered_at', 'orderDate', 'order_date', 'date']))
+  const completed = displayDateTime(pick(order, ['completedAt', 'completed_at', 'completionTime', 'completion_time', 'completionDate', 'completion_date', 'completedDate', 'completed_date', 'finishedAt', 'finished_at', 'fulfilledAt', 'fulfilled_at', 'deliveredAt', 'delivered_at']) || pick(order.completion, ['completedAt', 'completed_at', 'at']) || pick(order.fulfillment, ['completedAt', 'completed_at', 'fulfilledAt', 'fulfilled_at', 'deliveredAt', 'delivered_at']))
+  const lastUpdated = displayDateTime(pick(order, ['updatedAt', 'updated_at', 'lastUpdatedAt', 'last_updated_at']))
   const total = pick(order, ['total', 'totalAmount', 'total_amount', 'amount'])
   const currency = pick(order, ['currency', 'currencyCode', 'currency_code'])
   const tracking = pick(order, ['trackingUrl', 'tracking_url', 'trackingLink', 'tracking_link'])
@@ -140,8 +153,10 @@ function formatOrder(data) {
   const lines = ['📦 *ORDER UPDATE*']
   if (orderId) lines.push(`Order ID: *#${shorten(orderId, 80)}*`)
   if (status) lines.push(`Status: *${shorten(status, 80)}*`)
-  if (placed || items.length || payment || delivery) lines.push('', '*Order details*')
-  if (placed) lines.push(`Placed: ${placed}`)
+  if (placed || completed || lastUpdated || items.length || payment || delivery) lines.push('', '*Order details*')
+  if (placed) lines.push(`Ordered: ${placed}`)
+  if (completed) lines.push(`Completed: ${completed}`)
+  else if (lastUpdated) lines.push(`Last updated: ${lastUpdated}`)
   if (items.length) lines.push('Items:', ...items)
   if (Array.isArray(pick(order, ['items', 'lineItems', 'line_items', 'products'])) && pick(order, ['items', 'lineItems', 'line_items', 'products']).length > items.length) {
     lines.push(`• Plus ${pick(order, ['items', 'lineItems', 'line_items', 'products']).length - items.length} more item(s)`)
@@ -176,6 +191,108 @@ function serviceError(status) {
 function normalizeLookupResult(data) {
   if (!data || data.found === false || data.success === false || data.order === null) return null
   return formatOrder(data)
+}
+
+function parseCustomerQuestion(value) {
+  const text = String(value || '').trim().replace(/[?!.]+$/g, '').replace(/\s+/g, ' ')
+  if (!text) return null
+  const orderId = text.match(/\b(?:order\s*(?:id|number|no\.?)[\s:#-]*)([a-z0-9][a-z0-9_-]{2,})\b/i)?.[1]
+    || text.match(/\b(?:where is my order|my order is|status of my order)\s+#?([a-z0-9][a-z0-9_-]{2,})$/i)?.[1]
+    || null
+  if (/^(?:hi|hello|hey|good morning|good afternoon|good evening|help|faq|menu|start)$/i.test(text)) return { topic: 'welcome' }
+  if (/\b(?:password|passcode|one[- ]time code|otp|recovery code)\b/i.test(text)) return { topic: 'security' }
+  if (/\b(?:order\s*(?:id|number|no\.?))\b/i.test(text) && /\b(?:find|where|locate|check|what)\b/i.test(text)) return { topic: 'find_order_id' }
+  if (/\b(?:deliver(?:y|ed)|shipping|tracking|track|parcel|package|order status|order update|order completed|completion|where is my order|my order is|how long)\b/i.test(text)) return { topic: 'order_status', orderId }
+  if (/\b(?:payment|pay|paid|top[ -]?up|m[ -]?pesa|paystack|wallet|deposit|balance)\b/i.test(text)) return { topic: 'payment' }
+  if (/\b(?:refund|refunds|return|returns)\b/i.test(text)) return { topic: 'refund' }
+  if (/\b(?:cancel|cancellation|change my order|edit my order)\b/i.test(text)) return { topic: 'cancellation', orderId }
+  if (/\b(?:price|prices|cost|rate|rates|charge|charges|how much)\b/i.test(text)) return { topic: 'pricing' }
+  if (/\b(?:support|human|agent|contact|talk to someone)\b/i.test(text)) return { topic: 'support' }
+  if (/\b(?:what is orbit growth|what does orbit growth|about orbit growth|what services)\b/i.test(text)) return { topic: 'about' }
+  return null
+}
+
+function setPendingCustomerLookup(chatId, type) {
+  pendingCustomerLookups.set(String(chatId), { type, expiresAt: Date.now() + PENDING_LOOKUP_TTL_MS })
+}
+
+function clearPendingCustomerLookup(chatId) {
+  pendingCustomerLookups.delete(String(chatId))
+}
+
+function parsePendingCustomerInput(chatId, value) {
+  const key = String(chatId || '')
+  const pending = pendingCustomerLookups.get(key)
+  if (!pending) return null
+  if (pending.expiresAt <= Date.now()) {
+    pendingCustomerLookups.delete(key)
+    return null
+  }
+  const text = String(value || '').trim()
+  if (!text) return null
+  if (/^(?:all|all\s+orders?|orders?)$/i.test(text)) return { action: 'orders', rest: '' }
+  const email = text.match(/^(?:all\s+orders?\s+)?([^\s@]+@[^\s@]+\.[^\s@]+)$/i)?.[1]
+  if (email && pending.type === 'email') return { action: 'orders', rest: email }
+  const orderId = text.match(/^(?:(?:my\s+)?order\s*(?:(?:id|number|no\.?)\s*[:#-]?\s*)?|#)?([a-z0-9][a-z0-9_-]{2,})$/i)?.[1]
+  if (orderId && ['orderId', 'email'].includes(pending.type) && /[\d-]/.test(orderId)) return { action: 'order', rest: orderId }
+  return null
+}
+
+function faqResponse(topic) {
+  switch (topic) {
+    case 'welcome':
+      return {
+        text: 'I can help check an order or explain common account questions.\n\n• One order: send `order <order ID>` or simply send “track my order”.\n• All orders: send `all` or `order all`; I will ask for the checkout email.\n• You can also ask about payment, delivery, refunds, cancellation, pricing, or account security.',
+        pendingType: 'orderId'
+      }
+    case 'order_status':
+      return {
+        text: 'I can check the latest order status and any provider update available. Please reply with your order ID. To check all orders instead, reply `all`; I will then ask for the email used at checkout.',
+        pendingType: 'orderId'
+      }
+    case 'find_order_id':
+      return {
+        text: 'Your order ID is shown in the order confirmation and in *My Orders* in your Orbit Growth account. Reply with the exact ID to check it, or reply `all` to list orders using your checkout email.',
+        pendingType: 'orderId'
+      }
+    case 'payment':
+      return {
+        text: 'Orbit Growth supports M-Pesa and card top-ups. Wallet credit is applied after payment-provider confirmation, and some top-ups may need review. Check your wallet history for the latest result. For an order-specific check, send `order <order ID>`. Never send card details, passwords, or one-time codes here.',
+        pendingType: null
+      }
+    case 'security':
+      return {
+        text: 'Never share your social-media password, account password, recovery code, one-time code, or card details in WhatsApp. Orbit Growth only needs the public target link requested by the service. For an order check, send `order <order ID>`.',
+        pendingType: null
+      }
+    case 'refund':
+      return {
+        text: 'Refund or wallet-credit eligibility depends on verified provider results and the order terms. Eligible credits are posted to the Orbit Growth wallet; they are not automatically returned to the original payment method. Please review the Terms of Service: https://orbitgrowth.co.ke/terms or contact support with your order ID.',
+        pendingType: 'orderId'
+      }
+    case 'cancellation':
+      return {
+        text: 'Cancellation is possible only when the selected provider and the order status allow it. A request is not confirmed until your order page or Orbit Growth Support confirms it. Please reply with your order ID so you can check the current status, then contact support if you need a cancellation review.',
+        pendingType: 'orderId'
+      }
+    case 'pricing':
+      return {
+        text: 'Rates and availability can change. Review the service description, limits, and full total in KES before confirming an order in your Orbit Growth account: https://orbitgrowth.co.ke/',
+        pendingType: null
+      }
+    case 'support':
+      return {
+        text: 'For account help, create a private support ticket from your Orbit Growth account or contact the support team on WhatsApp: https://wa.me/254116553618. For a quick order check here, reply with your order ID.',
+        pendingType: 'orderId'
+      }
+    case 'about':
+      return {
+        text: 'Orbit Growth lets customers compare currently available social-growth services and manage orders and wallet activity from one account. Services, rates, delivery timing, and results can vary; review the current listing before ordering: https://orbitgrowth.co.ke/',
+        pendingType: null
+      }
+    default:
+      return { text: 'I can help with an order ID, all orders by checkout email, payment, delivery, refunds, cancellation, pricing, or account security. Send `help` to see options.', pendingType: null }
+  }
 }
 
 async function send(sock, chatId, message, text) {
@@ -214,11 +331,12 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
     }
     const enabled = settings.isEnabled()
     if (action === 'status') {
-      return send(sock, chatId, message, `🛍️ *Orbit Growth customer order support:* ${enabled ? '*ON* ✅' : '*OFF* ⏸️'}\nCustomers can use “order <order ID>” without a prefix.`)
+      return send(sock, chatId, message, `🛍️ *Orbit Growth customer interactions:* ${enabled ? '*ON* ✅' : '*OFF* ⏸️'}\nCustomers can ask FAQs or send “order <order ID>” without a prefix.`)
     }
     const nextEnabled = action === 'on'
     settings.setEnabled(nextEnabled)
-    return send(sock, chatId, message, `✅ Orbit Growth customer order support is now *${nextEnabled ? 'ON' : 'OFF'}*.${nextEnabled ? '\nCustomers can ask for an order without a prefix.' : '\nNew customer order lookups will receive a pause notice; existing owner/sudo support replies remain available.'}`)
+    if (!nextEnabled) pendingCustomerLookups.clear()
+    return send(sock, chatId, message, `✅ Orbit Growth customer interactions are now *${nextEnabled ? 'ON' : 'OFF'}*.${nextEnabled ? '\nCustomers can ask FAQs or check orders without a prefix.' : '\nCustomer FAQs and order lookups will be paused; owner/sudo support-ticket replies remain available.'}`)
   }
 
   if (isGroup) {
@@ -229,10 +347,11 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
     return send(sock, chatId, message, [
       '🛍️ *ORBIT GROWTH SUPPORT*',
       '',
-      '• Send `order <order ID>` or `check order <order ID>` — no prefix needed',
-      '• Send `orders <checkout email>` or `order all <checkout email>` to list your orders',
+      '• Send `order <order ID>` or ask “where is my order?” — I will ask for the ID if needed',
+      '• Send `all` or `order all` — I will ask for the checkout email to find all orders',
       `• ${command} order <order ID> — check your order status`,
       `• ${command} orders <checkout email> — list your orders`,
+      '• Ask about payment, delivery, refunds, cancellation, prices, or account security for an automatic FAQ answer',
       `• ${command} reply <ticket ID> | <message> — send a support reply (owner/sudo only)`,
       '• Owner/sudo: send “orbit growth on”, “orbit growth off”, or “orbit growth status” (no prefix)',
       '',
@@ -240,9 +359,20 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
     ].join('\n'))
   }
 
+  if (action === 'faq') {
+    if (!settings.isEnabled()) return sendCustomer(sock, chatId, message, '🕒 Orbit Growth automatic support is temporarily paused. Please try again later or contact support through the Orbit Growth website.')
+    const answer = faqResponse(rest.toLowerCase())
+    if (answer.pendingType) setPendingCustomerLookup(chatId, answer.pendingType)
+    return sendCustomer(sock, chatId, message, answer.text)
+  }
+
   if (action === 'order' || action === 'lookup') {
     if (!settings.isEnabled()) return sendCustomer(sock, chatId, message, '🕒 Orbit Growth order assistance is temporarily paused. Please try again later or visit our WhatsApp channel for updates.')
-    if (!rest) return sendCustomer(sock, chatId, message, `Usage: ${command} order <order ID>\nExample: ${command} order OG-12345`)
+    if (!rest) {
+      setPendingCustomerLookup(chatId, 'orderId')
+      return sendCustomer(sock, chatId, message, 'Please reply with your Orbit Growth order ID (for example, `OG-12345`). To check all orders instead, reply `all`; I will then ask for the checkout email.')
+    }
+    clearPendingCustomerLookup(chatId)
     try {
       const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)
       const body = isEmail ? { customerEmail: rest } : { orderId: rest }
@@ -260,8 +390,15 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
 
   if (action === 'orders') {
     if (!settings.isEnabled()) return sendCustomer(sock, chatId, message, '🕒 Orbit Growth order assistance is temporarily paused. Please try again later or visit our WhatsApp channel for updates.')
-    if (!rest) return sendCustomer(sock, chatId, message, `To check all your orders, include the email used at checkout.\nExample: ${command} orders you@example.com\nYou can also check one order: ${command} order OG-12345`)
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)) return sendCustomer(sock, chatId, message, `For a customer order list, provide the email used at checkout.\nExample: ${command} orders you@example.com`)
+    if (!rest) {
+      setPendingCustomerLookup(chatId, 'email')
+      return sendCustomer(sock, chatId, message, 'Please reply with the email address you used at checkout so I can look up all your orders. For one order, reply with its order ID instead.')
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)) {
+      setPendingCustomerLookup(chatId, 'email')
+      return sendCustomer(sock, chatId, message, 'Please reply with a valid checkout email address to list all orders. You can send one order ID instead.')
+    }
+    clearPendingCustomerLookup(chatId)
     try {
       const { response, data } = await postJson(ORDERS_LOOKUP_PATH, { customerEmail: rest })
       if (!response.ok) return sendCustomer(sock, chatId, message, serviceError(response.status))
@@ -304,6 +441,9 @@ module.exports = {
   SUPPORT_REPLY_PATH,
   parsePrefixlessRequest,
   parsePrefixlessControl,
+  parseCustomerQuestion,
+  parsePendingCustomerInput,
+  clearPendingCustomerLookup,
   parseCommand,
   formatOrder,
   orbitGrowthCommand
