@@ -36,3 +36,24 @@ test('process lock rejects a second live process marker', () => {
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('process lock replaces a marker when its live PID belongs to an unrelated entry point', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lee-lock-reused-pid-'))
+  try {
+    const lockPath = path.join(root, '.lee-techbot-process.lock')
+    fs.writeFileSync(lockPath, JSON.stringify({
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      host: os.hostname(),
+      cwd: root,
+      entryPoint: path.join(root, 'unrelated-worker.js')
+    }))
+    const lock = acquireProcessLock(root)
+    const marker = JSON.parse(fs.readFileSync(lockPath, 'utf8'))
+    assert.equal(marker.pid, process.pid)
+    assert.equal(marker.entryPoint, path.resolve(process.argv[1]))
+    lock.release()
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
