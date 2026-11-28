@@ -1,5 +1,6 @@
 'use strict'
 
+const { CHANNEL_LINKS } = require('../lib/channelAutomation')
 const DEFAULT_API_URL = 'https://orbitgrowth.leetec.online'
 const ORDERS_LOOKUP_PATH = '/api/integrations/whatsapp/v1/orders/lookup'
 const SUPPORT_REPLY_PATH = '/api/integrations/whatsapp/v1/support/reply'
@@ -17,10 +18,27 @@ function commandName(context = {}) {
   return `${configuredPrefix(context)}orbit`
 }
 
+function parsePrefixlessRequest(userMessage) {
+  const raw = String(userMessage || '').trim()
+  const order = raw.match(/^(?:orbit\s+)?(?:(?:check|track|lookup|find)\s+(?:my\s+)?|my\s+)?(all\s+)?(orders?)(?:\s+(?:status|details))?(?:\s+([\s\S]+))?$/i)
+  if (order) {
+    const rest = (order[3] || '').trim().replace(/^(?:(?:for|by)\s+)?(?:(?:customer\s+)?email\s+)?/i, '')
+    const hasAllKeyword = /^all(?:\s+|$)/i.test(rest)
+    const isAllOrders = Boolean(order[1]) || order[2].toLowerCase() === 'orders' || hasAllKeyword
+    const identifier = hasAllKeyword ? rest.replace(/^all\s*/i, '').trim() : rest
+    return { action: isAllOrders ? 'orders' : 'order', rest: identifier }
+  }
+  const reply = raw.match(/^(?:orbit\s+)?(?:support\s+)?reply\s+(\S+)\s*\|\s*([\s\S]+)$/i)
+  if (reply) return { action: 'reply', rest: `${reply[1]} | ${reply[2].trim()}` }
+  return null
+}
+
 function parseCommand(userMessage, context = {}) {
   const prefix = configuredPrefix(context)
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const raw = String(userMessage || '').trim()
+  const prefixless = parsePrefixlessRequest(raw)
+  if (prefixless) return prefixless
   const remainder = raw.replace(new RegExp(`^(?:${escapedPrefix}\\s*)?orbit(?=\\s|$)`, 'i'), '').trimStart()
   const match = remainder.match(/^(\S+)(?:\s+([\s\S]*))?$/)
   return { action: (match?.[1] || 'help').toLowerCase(), rest: match?.[2] || '' }
@@ -77,6 +95,14 @@ function unwrapOrder(data) {
   return candidate && typeof candidate === 'object' && Object.keys(candidate).length ? candidate : null
 }
 
+function unwrapOrders(data) {
+  if (!data || data.found === false || data.success === false || data.data?.found === false || data.data?.success === false) return []
+  const collection = Array.isArray(data) ? data : data.orders || data.data?.orders || data.result?.orders || data.data?.results || (Array.isArray(data.data) ? data.data : null)
+  if (Array.isArray(collection)) return collection.filter((order) => order && typeof order === 'object')
+  const order = unwrapOrder(data)
+  return order ? [order] : []
+}
+
 function formatItems(items, currency) {
   if (!Array.isArray(items) || !items.length) return []
   return items.slice(0, 8).map((item) => {
@@ -120,6 +146,15 @@ function formatOrder(data) {
   return lines.join('\n')
 }
 
+function formatOrders(data) {
+  const orders = unwrapOrders(data)
+  if (!orders.length) return '📦 No matching orders were found. Check the customer email and try again.'
+  const shown = orders.slice(0, 5).map((order) => formatOrder({ order }))
+  const lines = [`📦 *ORDER SUMMARY* — ${orders.length} order${orders.length === 1 ? '' : 's'}`, '', ...shown.flatMap((text, index) => index ? ['', text] : [text])]
+  if (orders.length > shown.length) lines.push('', `Plus ${orders.length - shown.length} more order(s).`)
+  return lines.join('\n')
+}
+
 function serviceError(status) {
   if (status === 401 || status === 403) return '❌ Orbit Growth rejected the API key. Ask the bot administrator to check its configuration.'
   if (status === 404) return '📦 No matching order or support ticket was found.'
@@ -134,6 +169,24 @@ function normalizeLookupResult(data) {
 
 async function send(sock, chatId, message, text) {
   return sock.sendMessage(chatId, { text }, { quoted: message }).catch(() => null)
+}
+
+function customerSupportMessage(text) {
+  const lines = ['🙏 Thanks for contacting *Orbit Growth Support*.', '', text]
+  const channelUrl = String(CHANNEL_LINKS.find((channel) => /^ORBIT GROWTH\b/i.test(channel.name))?.url || '').trim()
+  if (channelUrl) {
+    try {
+      const parsed = new URL(channelUrl)
+      if (parsed.protocol === 'https:' && (parsed.hostname === 'wa.me' || parsed.hostname === 'whatsapp.com' || parsed.hostname.endsWith('.whatsapp.com'))) {
+        lines.push('', `📢 Join our WhatsApp channel: ${parsed.toString()}`)
+      }
+    } catch (_) {}
+  }
+  return lines.join('\n')
+}
+
+async function sendCustomer(sock, chatId, message, text) {
+  return send(sock, chatId, message, customerSupportMessage(text))
 }
 
 async function orbitGrowthCommand(sock, chatId, message, userMessage, context = {}) {
@@ -151,7 +204,10 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
     return send(sock, chatId, message, [
       '🛍️ *ORBIT GROWTH SUPPORT*',
       '',
+      '• Send `order <order ID>` or `check order <order ID>` — no prefix needed',
+      '• Send `orders <checkout email>` or `order all <checkout email>` to list your orders',
       `• ${command} order <order ID> — check your order status`,
+      `• ${command} orders <checkout email> — list your orders`,
       `• ${command} reply <ticket ID> | <message> — send a support reply (owner/sudo only)`,
       '',
       'Order lookup is private. Use the order ID from your confirmation message.'
@@ -159,19 +215,34 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
   }
 
   if (action === 'order' || action === 'lookup') {
-    if (!rest) return send(sock, chatId, message, `Usage: ${command} order <order ID>\nExample: ${command} order OG-12345`)
+    if (!rest) return sendCustomer(sock, chatId, message, `Usage: ${command} order <order ID>\nExample: ${command} order OG-12345`)
     try {
       const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)
       const body = isEmail ? { customerEmail: rest } : { orderId: rest }
       const { response, data } = await postJson(ORDERS_LOOKUP_PATH, body)
-      if (!response.ok) return send(sock, chatId, message, serviceError(response.status))
+      if (!response.ok) return sendCustomer(sock, chatId, message, serviceError(response.status))
       const output = normalizeLookupResult(data)
-      return send(sock, chatId, message, output || '📦 No matching order was found. Check the order ID and try again.')
+      return sendCustomer(sock, chatId, message, output || '📦 No matching order was found. Check the order ID and try again.')
     } catch (error) {
-      if (error.message === 'NOT_CONFIGURED') return send(sock, chatId, message, '⚠️ Order lookup is not configured yet. Please contact the bot administrator.')
-      if (error.name === 'TimeoutError' || error.name === 'AbortError') return send(sock, chatId, message, '⏳ The order lookup timed out. Please try again shortly.')
+      if (error.message === 'NOT_CONFIGURED') return sendCustomer(sock, chatId, message, '⚠️ Order lookup is not configured yet. Please contact the bot administrator.')
+      if (error.name === 'TimeoutError' || error.name === 'AbortError') return sendCustomer(sock, chatId, message, '⏳ The order lookup timed out. Please try again shortly.')
       console.error('[orbit-growth] Order lookup failed:', error.message || error)
-      return send(sock, chatId, message, '❌ Order lookup is temporarily unavailable. Please try again later.')
+      return sendCustomer(sock, chatId, message, '❌ Order lookup is temporarily unavailable. Please try again later.')
+    }
+  }
+
+  if (action === 'orders') {
+    if (!rest) return sendCustomer(sock, chatId, message, `To check all your orders, include the email used at checkout.\nExample: ${command} orders you@example.com\nYou can also check one order: ${command} order OG-12345`)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)) return sendCustomer(sock, chatId, message, `For a customer order list, provide the email used at checkout.\nExample: ${command} orders you@example.com`)
+    try {
+      const { response, data } = await postJson(ORDERS_LOOKUP_PATH, { customerEmail: rest })
+      if (!response.ok) return sendCustomer(sock, chatId, message, serviceError(response.status))
+      return sendCustomer(sock, chatId, message, formatOrders(data))
+    } catch (error) {
+      if (error.message === 'NOT_CONFIGURED') return sendCustomer(sock, chatId, message, '⚠️ Order lookup is not configured yet. Please contact the bot administrator.')
+      if (error.name === 'TimeoutError' || error.name === 'AbortError') return sendCustomer(sock, chatId, message, '⏳ The order lookup timed out. Please try again shortly.')
+      console.error('[orbit-growth] Order list lookup failed:', error.message || error)
+      return sendCustomer(sock, chatId, message, '❌ Order lookup is temporarily unavailable. Please try again later.')
     }
   }
 
@@ -203,6 +274,7 @@ module.exports = {
   DEFAULT_API_URL,
   ORDERS_LOOKUP_PATH,
   SUPPORT_REPLY_PATH,
+  parsePrefixlessRequest,
   parseCommand,
   formatOrder,
   orbitGrowthCommand
