@@ -64,7 +64,7 @@ test('process lock replaces an old marker when the current process reused the sa
     const lockPath = path.join(root, '.lee-techbot-process.lock')
     fs.writeFileSync(lockPath, JSON.stringify({
       pid: process.pid,
-      startedAt: new Date(Date.now() - process.uptime() * 1000 - 60_000).toISOString(),
+      startedAt: new Date(Date.now() - process.uptime() * 1000 - 100).toISOString(),
       host: os.hostname(),
       cwd: process.cwd(),
       entryPoint: path.resolve(process.argv[1])
