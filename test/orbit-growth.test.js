@@ -1,0 +1,131 @@
+'use strict'
+
+const assert = require('node:assert/strict')
+const { test } = require('node:test')
+const orbit = require('../commands/orbitGrowth')
+
+function fakeSocket() {
+  const sent = []
+  return {
+    sent,
+    async sendMessage(chatId, payload, options) {
+      sent.push({ chatId, payload, options })
+      return { key: { id: String(sent.length) } }
+    }
+  }
+}
+
+function withEnvironment(values, callback) {
+  const previous = Object.fromEntries(Object.keys(values).map((key) => [key, process.env[key]]))
+  for (const [key, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[key]
+    else process.env[key] = value
+  }
+  return Promise.resolve().then(callback).finally(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
+}
+
+function fakeResponse(body, status = 200) {
+  return { ok: status >= 200 && status < 300, status, async json() { return body } }
+}
+
+test('Orbit Growth command parser accepts configured and prefixless forms with whitespace', () => {
+  assert.deepEqual(orbit.parseCommand('.orbit   order   OG-123', { prefix: '.' }), { action: 'order', rest: 'OG-123' })
+  assert.deepEqual(orbit.parseCommand('!   orbit reply T-4 | Done', { prefix: '!' }), { action: 'reply', rest: 'T-4 | Done' })
+  assert.deepEqual(orbit.parseCommand('orbit order OG-123', { prefix: '' }), { action: 'order', rest: 'OG-123' })
+})
+
+test('customer can privately look up an order by ID and receives a concise, privacy-conscious response', async () => {
+  await withEnvironment({ ORBIT_GROWTH_API_KEY: 'unit-test-key', ORBIT_GROWTH_API_URL: 'https://orbitgrowth.leetec.online' }, async () => {
+    const originalFetch = global.fetch
+    let request
+    global.fetch = async (url, options) => {
+      request = { url, options }
+      return fakeResponse({ order: { orderId: 'OG-12345', status: 'Shipped', createdAt: '2026-11-28T12:00:00Z', items: [{ name: 'Wireless keyboard', quantity: 1, lineTotal: '4500' }], paymentStatus: 'Paid', fulfillmentStatus: 'Dispatched', total: '4500', currency: 'KES', customerEmail: 'private@example.com', shippingAddress: 'Private street', trackingUrl: 'https://track.example/1' } })
+    }
+    try {
+      const sock = fakeSocket()
+      const message = { key: { remoteJid: '254700000001@s.whatsapp.net' }, message: { conversation: '.orbit order OG-12345' } }
+      await orbit.orbitGrowthCommand(sock, message.key.remoteJid, message, '.orbit order OG-12345', { isGroup: false, prefix: '.' })
+      assert.equal(request.url, 'https://orbitgrowth.leetec.online/api/integrations/whatsapp/v1/orders/lookup')
+      assert.equal(request.options.method, 'POST')
+      assert.equal(request.options.headers['x-orbit-growth-api-key'], 'unit-test-key')
+      assert.deepEqual(JSON.parse(request.options.body), { orderId: 'OG-12345' })
+      const text = sock.sent[0].payload.text
+      assert.match(text, /ORDER UPDATE/)
+      assert.match(text, /#OG-12345/)
+      assert.match(text, /Shipped/)
+      assert.match(text, /Wireless keyboard × 1/)
+      assert.match(text, /Payment: \*Paid\*/)
+      assert.match(text, /Delivery: \*Dispatched\*/)
+      assert.match(text, /KES 4500/)
+      assert.match(text, /https:\/\/track\.example\/1/)
+      assert.doesNotMatch(text, /private@example\.com/)
+      assert.doesNotMatch(text, /Private street/)
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+})
+
+test('order lookup is refused in groups without calling Orbit Growth', async () => {
+  const originalFetch = global.fetch
+  let called = false
+  global.fetch = async () => { called = true; return fakeResponse({}) }
+  try {
+    const sock = fakeSocket()
+    const message = { key: { remoteJid: '123@g.us' }, message: { conversation: '.orbit order OG-1' } }
+    await orbit.orbitGrowthCommand(sock, '123@g.us', message, '.orbit order OG-1', { isGroup: true, prefix: '.' })
+    assert.equal(called, false)
+    assert.match(sock.sent[0].payload.text, /private chat only/i)
+  } finally {
+    global.fetch = originalFetch
+  }
+})
+
+test('support reply is owner/sudo only and posts ticketId plus the full message', async () => {
+  await withEnvironment({ ORBIT_GROWTH_API_KEY: 'unit-test-key' }, async () => {
+    const originalFetch = global.fetch
+    let request
+    global.fetch = async (url, options) => {
+      request = { url, options }
+      return fakeResponse({ success: true, ticket: { id: 'T-204' } })
+    }
+    try {
+      const sock = fakeSocket()
+      const message = { key: { remoteJid: '254700000001@s.whatsapp.net' }, message: { conversation: '.orbit reply T-204 | We are checking this for you.' } }
+      await orbit.orbitGrowthCommand(sock, message.key.remoteJid, message, '.orbit reply T-204 | We are checking this for you.', { isGroup: false, isOwnerOrSudoCheck: true, prefix: '.' })
+      assert.equal(request.url, 'https://orbitgrowth.leetec.online/api/integrations/whatsapp/v1/support/reply')
+      assert.deepEqual(JSON.parse(request.options.body), { ticketId: 'T-204', message: 'We are checking this for you.' })
+      assert.match(sock.sent[0].payload.text, /Reply sent/)
+      assert.match(sock.sent[0].payload.text, /T-204/)
+
+      const deniedSocket = fakeSocket()
+      await orbit.orbitGrowthCommand(deniedSocket, message.key.remoteJid, message, '.orbit reply T-204 | Unauthorized', { isGroup: false, isOwnerOrSudoCheck: false, prefix: '.' })
+      assert.match(deniedSocket.sent[0].payload.text, /Only the bot owner or sudo/i)
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+})
+
+test('unconfigured API key fails safely without making a network request', async () => {
+  await withEnvironment({ ORBIT_GROWTH_API_KEY: undefined }, async () => {
+    const originalFetch = global.fetch
+    let called = false
+    global.fetch = async () => { called = true; return fakeResponse({}) }
+    try {
+      const sock = fakeSocket()
+      const message = { key: { remoteJid: '254700000001@s.whatsapp.net' }, message: { conversation: '.orbit order OG-1' } }
+      await orbit.orbitGrowthCommand(sock, message.key.remoteJid, message, '.orbit order OG-1', { isGroup: false, prefix: '.' })
+      assert.equal(called, false)
+      assert.match(sock.sent[0].payload.text, /not configured/i)
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+})

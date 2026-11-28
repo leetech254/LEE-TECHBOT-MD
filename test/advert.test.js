@@ -30,6 +30,43 @@ test('advert interval parser enforces safe 10-minute to 30-day limits', () => {
   assert.equal(advert.parseInterval('soon'), null)
 })
 
+test('advert help uses readable commands with no prefix and a custom prefix', async () => {
+  const sock = mockSocket()
+  const chatId = '254700000000@s.whatsapp.net'
+  const dm = { key: { remoteJid: chatId }, message: { conversation: 'advert' } }
+  const context = { isOwnerOrSudoCheck: true, isGroup: false }
+
+  await advert.advertCommand(sock, chatId, dm, 'advert', { ...context, prefix: '' })
+  const noPrefixHelp = sock.sent.at(-1).payload.text
+  assert.match(noPrefixHelp, /With no prefix, type the command directly/)
+  assert.match(noPrefixHelp, /`advert set 6h \\| Your advert text`/)
+  assert.doesNotMatch(noPrefixHelp, /`\\.advert/)
+
+  await advert.advertCommand(sock, chatId, dm, '!advert', { ...context, prefix: '!' })
+  const customPrefixHelp = sock.sent.at(-1).payload.text
+  assert.ok(customPrefixHelp.includes('With prefix *!*'))
+  assert.match(customPrefixHelp, /`!advert set 6h \\| Your advert text`/)
+  assert.doesNotMatch(customPrefixHelp, /`\\.advert/)
+})
+
+test('advert command accepts no-prefix and configured-prefix command text with extra spacing', async () => {
+  const original = fs.existsSync(advert.SETTINGS_PATH) ? fs.readFileSync(advert.SETTINGS_PATH) : null
+  try {
+    fs.rmSync(advert.SETTINGS_PATH, { force: true })
+    const sock = mockSocket()
+    const context = { isOwnerOrSudoCheck: true, isGroup: true }
+
+    await advert.advertCommand(sock, '123@g.us', message(), 'advert   set 1h | No prefix offer', { ...context, prefix: '' })
+    assert.equal(advert.loadState().groups['123@g.us'].message, 'No prefix offer')
+
+    await advert.advertCommand(sock, '456@g.us', message(), '!   advert   set 2h | Custom prefix offer', { ...context, prefix: '!' })
+    assert.equal(advert.loadState().groups['456@g.us'].message, 'Custom prefix offer')
+  } finally {
+    if (original === null) fs.rmSync(advert.SETTINGS_PATH, { force: true })
+    else fs.writeFileSync(advert.SETTINGS_PATH, original)
+  }
+})
+
 test('advert state writes request durable synchronization', () => {
   const previous = global.durableAuthStore
   let syncs = 0

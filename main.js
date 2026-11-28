@@ -213,6 +213,7 @@ const handleJoinApproval = require('./commands/joinapproval');
 const savestatusCommand = require('./commands/savestatus');
 const broadcastCommand = require('./commands/broadcast');
 const { advertCommand, handleChannelUpdate } = require('./commands/advert');
+const { orbitGrowthCommand } = require('./commands/orbitGrowth');
 const nightmodeCommand = require('./commands/nightmode');
 const backupCommand = require('./commands/backup');
 const antispamCommand = require('./commands/antispam');
@@ -514,7 +515,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
         if (slashStatusCommand) {
             userMessage = `.${userMessage.slice(1).trim()}`;
-        } else if (actualPrefix !== '.' && actualPrefix !== '') {
+        } else if (actualPrefix !== '') {
             userMessage = '.' + userMessage.slice(actualPrefix.length).trim();
         } else if (actualPrefix === '') {
             if (!userMessage.startsWith('.')) {
@@ -731,7 +732,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             case commandToken === '.advert':
-                await advertCommand(sock, chatId, message, rawText, { isOwnerOrSudoCheck, isGroup });
+                await advertCommand(sock, chatId, message, rawText, { isOwnerOrSudoCheck, isGroup, prefix: global.prefix });
+                commandExecuted = true;
+                break;
+            case commandToken === '.orbit':
+                await orbitGrowthCommand(sock, chatId, message, rawText, { isOwnerOrSudoCheck, isGroup, prefix: global.prefix });
                 commandExecuted = true;
                 break;
                 

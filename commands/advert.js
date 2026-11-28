@@ -152,9 +152,23 @@ function formatInterval(milliseconds) {
   return `${minutes}m`
 }
 
-function parseAdvertCommandText(userMessage) {
+function configuredCommandPrefix(context = {}) {
+  const configuredPrefix = Object.prototype.hasOwnProperty.call(context, 'prefix')
+    ? String(context.prefix ?? '')
+    : (typeof global.prefix === 'string' ? global.prefix : '.')
+  return configuredPrefix.toLowerCase() === 'none' ? '' : configuredPrefix
+}
+
+function advertCommandName(context = {}) {
+  const prefix = configuredCommandPrefix(context)
+  return `${prefix}advert`
+}
+
+function parseAdvertCommandText(userMessage, context = {}) {
   const raw = String(userMessage || '').replace(/\r\n/g, '\n').trim()
-  const body = raw.replace(/^\.[^\s]+/, '').trimStart()
+  const prefix = configuredCommandPrefix(context)
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const body = raw.replace(new RegExp(`^(?:${escapedPrefix}\\s*)?advert(?=\\s|$)`, 'i'), '').trimStart()
   const separator = body.search(/\s/)
   if (separator < 0) return { action: body.toLowerCase(), rest: '' }
   return {
@@ -163,43 +177,54 @@ function parseAdvertCommandText(userMessage) {
   }
 }
 
-function advertHelp() {
+function advertHelp(context = {}) {
+  const command = advertCommandName(context)
+  const example = (suffix) => `\`${command}${suffix}\``
   return [
     '📢 *AUTOMATED ADVERTISING*',
     '',
+    `Commands below use your configured prefix: *${context.prefix === '' || String(context.prefix).toLowerCase() === 'none' ? 'none' : (context.prefix ?? '.') || '.'}*`,
+    context.prefix === '' || String(context.prefix).toLowerCase() === 'none'
+      ? `With no prefix, type the command directly, for example ${example(' set 6h | Your advert text')}.`
+      : `With prefix *${context.prefix ?? '.'}*, start each command with it, for example ${example(' set 6h | Your advert text')}.`,
+    '',
     'Use these owner commands inside the target group:',
-    '• `.advert set 6h | Your advert text` — configure (OFF by default)',
-    '• Reply to an image with `.advert set 6h` — schedule the image and its caption',
-    '• `.advert on` — enable an existing advert',
-    '• `.advert off` — pause this group',
-    '• `.advert status` — view the current schedule',
-    '• `.advert now` — send one advert immediately',
-    '• `.advert clear` — remove the saved advert',
+    `• ${example(' set 6h | Your advert text')} — configure (OFF by default)`,
+    `• Reply to an image with ${example(' set 6h')} — schedule the image and its caption`,
+    `• ${example(' on')} — enable an existing advert`,
+    `• ${example(' off')} — pause this group`,
+    `• ${example(' status')} — view the current schedule`,
+    `• ${example(' now')} — send one advert immediately`,
+    `• ${example(' clear')} — remove the saved advert`,
     '',
     'From the owner DM:',
-    '• `.advert groups` — list groups with numbers for DM setup',
-    '• `.advert set <group number> 6h | Your advert text` — configure a group',
-    '• `.advert set all 6h | Your advert text` — configure all participating groups',
-    '• `.advert set 1,3 6h | Your advert text` — configure selected groups',
-    '• Reply to an image in owner DM with `.advert set all 6h` or `.advert set 1,3 6h`',
-    '• Add a caption with `.advert set all 6h | Caption text`',
-    '• `.advert on/off/status/now/clear all` — manage all configured groups',
-    '• `.advert all on/off/status/now/clear` — shortcut for all groups',
-    '• `.advert clear` — clear all group adverts from owner DM',
-    '• `.advert clear 1,3` — clear selected groups only',
-    '• `.advert schedule` — show active adverts and next broadcast times',
-    '• `.advert on/off/status/now/clear <group number>` — manage one group',
-    '• `.advert status` — view all enabled groups',
-    '• `.advert now` — send each enabled advert immediately',
-    '• `.advert channel on` — show available channels and enable forwarding',
-    '• `.advert channel add <JID>` — add one followed channel',
-    '• `.advert channel remove <JID|all>` — remove one or all sources',
-    '• `.advert channel all` — select every followed channel',
-    '• `.advert channel status/off` — inspect or stop forwarding',
+    `• ${example(' groups')} — list groups with numbers for DM setup`,
+    `• ${example(' set <group number> 6h | Your advert text')} — configure a group`,
+    `• ${example(' set all 6h | Your advert text')} — configure all participating groups`,
+    `• ${example(' set 1,3 6h | Your advert text')} — configure selected groups`,
+    `• Reply to an image with ${example(' set all 6h')} or ${example(' set 1,3 6h')}`,
+    `• Add a caption with ${example(' set all 6h | Caption text')}`,
+    `• ${example(' on/off/status/now/clear all')} — manage all configured groups`,
+    `• ${example(' all on/off/status/now/clear')} — shortcut for all groups`,
+    `• ${example(' clear')} — clear all group adverts from owner DM`,
+    `• ${example(' clear 1,3')} — clear selected groups only`,
+    `• ${example(' schedule')} — show active adverts and next broadcast times`,
+    `• ${example(' on/off/status/now/clear <group number>')} — manage one group`,
+    `• ${example(' status')} — view all enabled groups`,
+    `• ${example(' now')} — send each enabled advert immediately`,
+    `• ${example(' channel on')} — show available channels and enable forwarding`,
+    `• ${example(' channel add <JID>')} — add one followed channel`,
+    `• ${example(' channel remove <JID|all>')} — remove one or all sources`,
+    `• ${example(' channel all')} — select every followed channel`,
+    `• ${example(' channel status/off')} — inspect or stop forwarding`,
     '',
     'Minimum interval: *10 minutes*. Maximum: *30 days*.',
     'No group receives adverts unless an owner explicitly configures it.'
   ].join('\n')
+}
+
+function applyAdvertPrefix(value) {
+  return String(value || '').replace(/\.advert\b/gi, advertCommandName())
 }
 
 function enabledGroups(state) {
@@ -305,17 +330,19 @@ function formatChannelList(available, selected = new Set()) {
 }
 
 function advertButtons(buttons) {
+  const command = advertCommandName()
   return buttons.slice(0, 3).map(({ id, label }) => ({
-    buttonId: id,
+    buttonId: String(id || '').replace(/\.advert\b/gi, command),
     buttonText: { displayText: label },
     type: 1
   }))
 }
 
 async function replyInteractive(sock, chatId, message, text, buttons = []) {
-  if (!buttons.length) return reply(sock, chatId, message, text)
+  const displayText = applyAdvertPrefix(text)
+  if (!buttons.length) return reply(sock, chatId, message, displayText)
   const payload = {
-    text,
+    text: displayText,
     footer: 'LEE TECH BOT • Tap a button or copy an ID from the message',
     buttons: advertButtons(buttons),
     headerType: 1
@@ -323,7 +350,7 @@ async function replyInteractive(sock, chatId, message, text, buttons = []) {
   try {
     return await sock.sendMessage(chatId, payload, { quoted: message })
   } catch (_) {
-    return reply(sock, chatId, message, text)
+    return reply(sock, chatId, message, displayText)
   }
 }
 
@@ -410,7 +437,7 @@ async function handleChannelUpdate(sock, channelMessage) {
 }
 
 async function reply(sock, chatId, message, text) {
-  return sock.sendMessage(chatId, { text }, { quoted: message }).catch(() => null)
+  return sock.sendMessage(chatId, { text: applyAdvertPrefix(text) }, { quoted: message }).catch(() => null)
 }
 
 function getGroupConfig(groupId) {
@@ -486,14 +513,14 @@ function detachAdvertScheduler(sock) {
 
 async function advertCommand(sock, chatId, message, userMessage, context = {}) {
   if (!context.isOwnerOrSudoCheck) return reply(sock, chatId, message, '❌ Only the bot owner or sudo can configure automated advertising.')
-  const parsedCommand = parseAdvertCommandText(userMessage)
+  const parsedCommand = parseAdvertCommandText(userMessage, context)
   const action = parsedCommand.action || 'help'
   const rest = parsedCommand.rest
   const args = rest.split(/\s+/).filter(Boolean)
   const state = loadState()
 
   if (!context.isGroup || !chatId.endsWith('@g.us')) {
-    if (action === 'help') return reply(sock, chatId, message, advertHelp())
+    if (action === 'help') return reply(sock, chatId, message, advertHelp(context))
     if (action === 'groups' || action === 'list') {
       try {
         const groups = await fetchParticipatingGroups(sock)
@@ -802,7 +829,7 @@ ${bulkAction === 'edit' ? 'Existing ON/OFF states were preserved.' : `Use ".adve
     saveState(state)
     return reply(sock, chatId, message, `✅ Advert saved for this group and is currently *OFF*.\nInterval: *${formatInterval(intervalMs)}*\nUse ".advert on" to start sending, or ".advert status" to review it.`)
   }
-  return reply(sock, chatId, message, advertHelp())
+  return reply(sock, chatId, message, advertHelp(context))
 }
 
 module.exports = {
