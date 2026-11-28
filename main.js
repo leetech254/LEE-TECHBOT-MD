@@ -213,7 +213,7 @@ const handleJoinApproval = require('./commands/joinapproval');
 const savestatusCommand = require('./commands/savestatus');
 const broadcastCommand = require('./commands/broadcast');
 const { advertCommand, handleChannelUpdate } = require('./commands/advert');
-const { orbitGrowthCommand, parsePrefixlessRequest } = require('./commands/orbitGrowth');
+const { orbitGrowthCommand, parsePrefixlessRequest, parsePrefixlessControl } = require('./commands/orbitGrowth');
 const nightmodeCommand = require('./commands/nightmode');
 const backupCommand = require('./commands/backup');
 const antispamCommand = require('./commands/antispam');
@@ -358,7 +358,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             '';
         let userMessage = String(extractedText).toLowerCase().replace(/\.\s+/g, '.').trim();
         const prefixlessOrbitRequest = parsePrefixlessRequest(extractedText);
-        if (userMessage.startsWith(global.prefix || '.') || prefixlessOrbitRequest) {
+        const prefixlessOrbitControl = parsePrefixlessControl(extractedText, { prefix: global.prefix });
+        if (userMessage.startsWith(global.prefix || '.') || prefixlessOrbitRequest || prefixlessOrbitControl) {
             const commandGuard = isAntiBanEnabled() ? antiBanGuard : messageGuard;
             if (!commandGuard.allowCommand(message.key.participant || message.key.remoteJid)) {
                 await sock.sendMessage(chatId, { text: '⏳ Please slow down and try again in a moment.' }, { quoted: message }).catch(() => {});
@@ -465,9 +466,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
         let isCmd = false;
 
         if (actualPrefix === '') {
-            isCmd = userMessage.length > 0 || Boolean(prefixlessOrbitRequest);
+            isCmd = userMessage.length > 0 || Boolean(prefixlessOrbitRequest) || Boolean(prefixlessOrbitControl);
         } else {
-            isCmd = userMessage.startsWith(actualPrefix) || Boolean(prefixlessOrbitRequest);
+            isCmd = userMessage.startsWith(actualPrefix) || Boolean(prefixlessOrbitRequest) || Boolean(prefixlessOrbitControl);
         }
         const slashStatusCommand = /^\/(?:to|tog)status(?:\s|$)/i.test(userMessage);
         if (slashStatusCommand) isCmd = true;
@@ -514,7 +515,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         }
 
-        if (prefixlessOrbitRequest) {
+        if (prefixlessOrbitControl) {
+            userMessage = `.orbit ${prefixlessOrbitControl.action}`;
+        } else if (prefixlessOrbitRequest) {
             userMessage = `.orbit ${prefixlessOrbitRequest.action}${prefixlessOrbitRequest.rest ? ` ${prefixlessOrbitRequest.rest}` : ''}`;
         } else if (slashStatusCommand) {
             userMessage = `.${userMessage.slice(1).trim()}`;

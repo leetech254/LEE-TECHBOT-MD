@@ -1,6 +1,7 @@
 'use strict'
 
 const { CHANNEL_LINKS } = require('../lib/channelAutomation')
+const { orbitGrowthSettings } = require('../lib/orbitGrowthSettings')
 const DEFAULT_API_URL = 'https://orbitgrowth.leetec.online'
 const ORDERS_LOOKUP_PATH = '/api/integrations/whatsapp/v1/orders/lookup'
 const SUPPORT_REPLY_PATH = '/api/integrations/whatsapp/v1/support/reply'
@@ -20,7 +21,7 @@ function commandName(context = {}) {
 
 function parsePrefixlessRequest(userMessage) {
   const raw = String(userMessage || '').trim()
-  const order = raw.match(/^(?:orbit\s+)?(?:(?:check|track|lookup|find)\s+(?:my\s+)?|my\s+)?(all\s+)?(orders?)(?:\s+(?:status|details))?(?:\s+([\s\S]+))?$/i)
+  const order = raw.match(/^(?:(?:orbit(?:\s+growth)?|orbitgrowth)\s+)?(?:(?:check|track|lookup|find)\s+(?:my\s+)?|my\s+)?(all\s+)?(orders?)(?:\s+(?:status|details))?(?:\s+([\s\S]+))?$/i)
   if (order) {
     const rest = (order[3] || '').trim().replace(/^(?:(?:for|by)\s+)?(?:(?:customer\s+)?email\s+)?/i, '')
     const hasAllKeyword = /^all(?:\s+|$)/i.test(rest)
@@ -28,15 +29,25 @@ function parsePrefixlessRequest(userMessage) {
     const identifier = hasAllKeyword ? rest.replace(/^all\s*/i, '').trim() : rest
     return { action: isAllOrders ? 'orders' : 'order', rest: identifier }
   }
-  const reply = raw.match(/^(?:orbit\s+)?(?:support\s+)?reply\s+(\S+)\s*\|\s*([\s\S]+)$/i)
+  const reply = raw.match(/^(?:(?:orbit(?:\s+growth)?|orbitgrowth)\s+)?(?:support\s+)?reply\s+(\S+)\s*\|\s*([\s\S]+)$/i)
   if (reply) return { action: 'reply', rest: `${reply[1]} | ${reply[2].trim()}` }
   return null
+}
+
+function parsePrefixlessControl(userMessage, context = {}) {
+  let raw = String(userMessage || '').trim()
+  const prefix = configuredPrefix(context)
+  if (prefix && raw.toLowerCase().startsWith(prefix.toLowerCase())) raw = raw.slice(prefix.length).trimStart()
+  const match = raw.match(/^(?:orbit\s+growth|orbitgrowth)\s+(on|off|status)$/i)
+  return match ? { action: match[1].toLowerCase() } : null
 }
 
 function parseCommand(userMessage, context = {}) {
   const prefix = configuredPrefix(context)
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const raw = String(userMessage || '').trim()
+  const control = parsePrefixlessControl(raw, context)
+  if (control) return control
   const prefixless = parsePrefixlessRequest(raw)
   if (prefixless) return prefixless
   const remainder = raw.replace(new RegExp(`^(?:${escapedPrefix}\\s*)?orbit(?=\\s|$)`, 'i'), '').trimStart()
@@ -193,8 +204,22 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
   const command = commandName(context)
   const parsed = parseCommand(userMessage, context)
   const action = parsed.action
-  const rest = parsed.rest.trim()
+  const rest = String(parsed.rest || '').trim()
   const isGroup = context.isGroup === true || String(chatId).endsWith('@g.us')
+  const settings = context.settings || orbitGrowthSettings
+
+  if (['on', 'off', 'status'].includes(action)) {
+    if (!context.isOwnerOrSudoCheck) {
+      return send(sock, chatId, message, '❌ Only the bot owner or sudo can change Orbit Growth customer-support settings.')
+    }
+    const enabled = settings.isEnabled()
+    if (action === 'status') {
+      return send(sock, chatId, message, `🛍️ *Orbit Growth customer order support:* ${enabled ? '*ON* ✅' : '*OFF* ⏸️'}\nCustomers can use “order <order ID>” without a prefix.`)
+    }
+    const nextEnabled = action === 'on'
+    settings.setEnabled(nextEnabled)
+    return send(sock, chatId, message, `✅ Orbit Growth customer order support is now *${nextEnabled ? 'ON' : 'OFF'}*.${nextEnabled ? '\nCustomers can ask for an order without a prefix.' : '\nNew customer order lookups will receive a pause notice; existing owner/sudo support replies remain available.'}`)
+  }
 
   if (isGroup) {
     return send(sock, chatId, message, '🔒 Orbit Growth order and support tools are available in private chat only. Please message the bot directly.')
@@ -209,12 +234,14 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
       `• ${command} order <order ID> — check your order status`,
       `• ${command} orders <checkout email> — list your orders`,
       `• ${command} reply <ticket ID> | <message> — send a support reply (owner/sudo only)`,
+      '• Owner/sudo: send “orbit growth on”, “orbit growth off”, or “orbit growth status” (no prefix)',
       '',
       'Order lookup is private. Use the order ID from your confirmation message.'
     ].join('\n'))
   }
 
   if (action === 'order' || action === 'lookup') {
+    if (!settings.isEnabled()) return sendCustomer(sock, chatId, message, '🕒 Orbit Growth order assistance is temporarily paused. Please try again later or visit our WhatsApp channel for updates.')
     if (!rest) return sendCustomer(sock, chatId, message, `Usage: ${command} order <order ID>\nExample: ${command} order OG-12345`)
     try {
       const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)
@@ -232,6 +259,7 @@ async function orbitGrowthCommand(sock, chatId, message, userMessage, context = 
   }
 
   if (action === 'orders') {
+    if (!settings.isEnabled()) return sendCustomer(sock, chatId, message, '🕒 Orbit Growth order assistance is temporarily paused. Please try again later or visit our WhatsApp channel for updates.')
     if (!rest) return sendCustomer(sock, chatId, message, `To check all your orders, include the email used at checkout.\nExample: ${command} orders you@example.com\nYou can also check one order: ${command} order OG-12345`)
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rest)) return sendCustomer(sock, chatId, message, `For a customer order list, provide the email used at checkout.\nExample: ${command} orders you@example.com`)
     try {
@@ -275,6 +303,7 @@ module.exports = {
   ORDERS_LOOKUP_PATH,
   SUPPORT_REPLY_PATH,
   parsePrefixlessRequest,
+  parsePrefixlessControl,
   parseCommand,
   formatOrder,
   orbitGrowthCommand

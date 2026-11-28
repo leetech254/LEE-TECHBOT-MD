@@ -1,8 +1,12 @@
 'use strict'
 
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { test } = require('node:test')
 const orbit = require('../commands/orbitGrowth')
+const { createOrbitGrowthSettings } = require('../lib/orbitGrowthSettings')
 
 function fakeSocket() {
   const sent = []
@@ -43,8 +47,48 @@ test('Orbit Growth command parser accepts configured and prefixless forms with w
   assert.deepEqual(orbit.parseCommand('order all lee@example.com', { prefix: '!' }), { action: 'orders', rest: 'lee@example.com' })
   assert.deepEqual(orbit.parseCommand('check all orders for customer email lee@example.com', { prefix: '!' }), { action: 'orders', rest: 'lee@example.com' })
   assert.deepEqual(orbit.parseCommand('orders lee@example.com', { prefix: '!' }), { action: 'orders', rest: 'lee@example.com' })
+  assert.deepEqual(orbit.parseCommand('orbit growth order OG-123', { prefix: '!' }), { action: 'order', rest: 'OG-123' })
   assert.deepEqual(orbit.parseCommand('support reply T-4 | Done', { prefix: '!' }), { action: 'reply', rest: 'T-4 | Done' })
+  assert.deepEqual(orbit.parsePrefixlessControl('orbit growth ON', { prefix: '!' }), { action: 'on' })
+  assert.deepEqual(orbit.parsePrefixlessControl('orbitgrowth off', { prefix: '.' }), { action: 'off' })
+  assert.deepEqual(orbit.parsePrefixlessControl('.orbit growth status', { prefix: '.' }), { action: 'status' })
+  assert.deepEqual(orbit.parseCommand('orbit growth off', { prefix: 'none' }), { action: 'off' })
   assert.equal(orbit.parsePrefixlessRequest('Where is my order?'), null)
+})
+
+test('owner/sudo can toggle Orbit Growth without a prefix and customer lookups pause safely', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orbit-growth-settings-'))
+  const filePath = path.join(root, 'settings.json')
+  const settings = createOrbitGrowthSettings({ filePath })
+  const sock = fakeSocket()
+  const jid = '254700000001@s.whatsapp.net'
+  const message = { key: { remoteJid: jid }, message: { conversation: 'orbit growth off' } }
+  const originalFetch = global.fetch
+  let called = false
+  global.fetch = async () => { called = true; return fakeResponse({ order: { orderId: 'OG-1' } }) }
+  try {
+    assert.equal(settings.isEnabled(), true)
+    await orbit.orbitGrowthCommand(sock, jid, message, 'orbit growth off', { isOwnerOrSudoCheck: false, isGroup: false, prefix: '!', settings })
+    assert.equal(settings.isEnabled(), true)
+    assert.match(sock.sent.at(-1).payload.text, /Only the bot owner or sudo/i)
+
+    await orbit.orbitGrowthCommand(sock, jid, message, 'orbit growth off', { isOwnerOrSudoCheck: true, isGroup: false, prefix: '!', settings })
+    assert.equal(settings.isEnabled(), false)
+    assert.equal(createOrbitGrowthSettings({ filePath }).isEnabled(), false)
+
+    const customerMessage = { key: { remoteJid: jid }, message: { conversation: 'order OG-1' } }
+    await orbit.orbitGrowthCommand(sock, jid, customerMessage, 'order OG-1', { isGroup: false, prefix: '!', settings })
+    assert.equal(called, false)
+    assert.match(sock.sent.at(-1).payload.text, /Thanks for contacting \*Orbit Growth Support\*/)
+    assert.match(sock.sent.at(-1).payload.text, /temporarily paused/i)
+    assert.match(sock.sent.at(-1).payload.text, /Join our WhatsApp channel/i)
+
+    await orbit.orbitGrowthCommand(sock, jid, message, 'orbit growth on', { isOwnerOrSudoCheck: true, isGroup: false, prefix: '!', settings })
+    assert.equal(settings.isEnabled(), true)
+  } finally {
+    global.fetch = originalFetch
+    fs.rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test('customer can privately look up an order by ID and receives a concise, privacy-conscious response', async () => {
