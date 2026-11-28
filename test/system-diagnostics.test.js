@@ -57,3 +57,24 @@ test('process lock replaces a marker when its live PID belongs to an unrelated e
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('process lock replaces an old marker when the current process reused the same PID', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lee-lock-same-reused-pid-'))
+  try {
+    const lockPath = path.join(root, '.lee-techbot-process.lock')
+    fs.writeFileSync(lockPath, JSON.stringify({
+      pid: process.pid,
+      startedAt: new Date(Date.now() - process.uptime() * 1000 - 60_000).toISOString(),
+      host: os.hostname(),
+      cwd: process.cwd(),
+      entryPoint: path.resolve(process.argv[1])
+    }))
+    const lock = acquireProcessLock(root)
+    const marker = JSON.parse(fs.readFileSync(lockPath, 'utf8'))
+    assert.equal(marker.pid, process.pid)
+    assert.ok(Math.abs(Date.parse(marker.startedAt) - (Date.now() - process.uptime() * 1000)) < 5_000)
+    lock.release()
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
