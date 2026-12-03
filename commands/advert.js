@@ -6,6 +6,7 @@ const crypto = require('crypto')
 const { downloadContentFromMessage } = require('@whiskeysockets/baileys')
 const { resolveAuthDir } = require('../lib/storagePaths')
 const { resolveGroupTarget, fetchParticipatingGroups, normalizeGroupJid } = require('../lib/groupTarget')
+const outboundQueue = require('../lib/outboundQueue')
 
 // Keep schedules beside the auth files. The existing durable auth store then
 // includes them in the immutable S3/Bucketeer session generations.
@@ -49,7 +50,7 @@ function saveState(state) {
     const selectedChannels = Array.isArray(state.channelJids)
       ? state.channelJids.filter((jid) => /^\d+@newsletter$/.test(jid))
       : (/^\d+@newsletter$/.test(state.channelJid || '') ? [state.channelJid] : [])
-    fs.writeFileSync(temporary, JSON.stringify({ version: 1, groups: state.groups, channelJids: selectedChannels, channelJid: selectedChannels[0] || null, channelForwardingEnabled: state.channelForwardingEnabled === true, channelMessageIds: Array.isArray(state.channelMessageIds) ? state.channelMessageIds.slice(-100) : [] }, null, 2), { mode: 0o600 })
+    fs.writeFileSync(temporary, JSON.stringify({ version: 1, groups: state.groups, channelJids: selectedChannels, channelJid: selectedChannels[0] || null, channelForwardingEnabled: state.channelForwardingEnabled === true, channelMessageIds: Array.isArray(state.channelMessageIds) ? state.channelMessageIds.slice(-100) : [], channelDeliveryKeys: Array.isArray(state.channelDeliveryKeys) ? state.channelDeliveryKeys.slice(-500) : [] }, null, 2), { mode: 0o600 })
     fs.renameSync(temporary, SETTINGS_PATH)
     requestDurableSync()
     return true
@@ -235,10 +236,10 @@ function enabledGroups(state) {
 
 async function sendEnabledAdverts(sock) {
   const groups = enabledGroups(loadState())
-  const results = await Promise.all(groups.map(async ([groupId, config]) => ({
-    groupId,
-    sent: await sendAdvert(sock, groupId, config, true)
-  })))
+  const results = []
+  for (const [groupId, config] of groups) {
+    results.push({ groupId, sent: await sendAdvert(sock, groupId, config, true) })
+  }
   return {
     total: results.length,
     sent: results.filter((result) => result.sent).length,
@@ -422,7 +423,17 @@ async function handleChannelUpdate(sock, channelMessage) {
       for await (const chunk of stream) chunks.push(chunk)
       payload = { [type]: Buffer.concat(chunks), caption: `📢 *CHANNEL UPDATE*\n\n${text}`.trim() }
     }
-    await Promise.all(targets.map(([groupId]) => sock.sendMessage(groupId, payload)))
+    const deliveryKeys = Array.isArray(state.channelDeliveryKeys) ? state.channelDeliveryKeys : []
+    for (const [groupId] of targets) {
+      const deliveryKey = `${messageId}:${groupId}`
+      if (deliveryKeys.includes(deliveryKey)) continue
+      await outboundQueue.enqueue(() => sock.sendMessage(groupId, payload), {
+        key: `channel:${deliveryKey}`
+      })
+      deliveryKeys.push(deliveryKey)
+      state.channelDeliveryKeys = deliveryKeys.slice(-500)
+      saveState(state)
+    }
     const ids = Array.isArray(state.channelMessageIds) ? state.channelMessageIds : []
     state.channelMessageIds = [...ids, messageId].slice(-100)
     saveState(state)
@@ -455,7 +466,7 @@ async function sendAdvert(sock, groupId, config, immediate = false) {
       const mediaPath = path.join(path.dirname(SETTINGS_PATH), config.media.file)
       if (fs.existsSync(mediaPath)) payload = { image: fs.readFileSync(mediaPath), caption: body }
     }
-    const result = await sock.sendMessage(groupId, payload)
+    const result = await outboundQueue.enqueue(() => sock.sendMessage(groupId, payload))
     const state = loadState()
     const current = state.groups[groupId]
     if (current && current.message === config.message) {
@@ -620,7 +631,10 @@ ${bulkAction === 'edit' ? 'Existing ON/OFF states were preserved.' : `Use ".adve
           return reply(sock, chatId, message, saved ? `✅ Advertising ${enabled ? 'enabled' : 'paused'} for ${changed} configured group(s) in ${targetLabel}.` : '⚠️ Could not persist the setting because storage is full.')
         }
         if (['now', 'send'].includes(bulkAction)) {
-          const results = await Promise.all(targetIds.filter((groupId) => state.groups[groupId]?.enabled === true).map((groupId) => sendAdvert(sock, groupId, state.groups[groupId], true)))
+          const results = []
+          for (const groupId of targetIds.filter((id) => state.groups[id]?.enabled === true)) {
+            results.push(await sendAdvert(sock, groupId, state.groups[groupId], true))
+          }
           return reply(sock, chatId, message, `✅ Sent adverts to *${results.filter(Boolean).length}/${results.length}* enabled group(s) in ${targetLabel}.`)
         }
       } catch (error) {
@@ -844,6 +858,7 @@ module.exports = {
   advertCommand,
   sendAdvert,
   handleChannelUpdate,
+  outboundStatus: outboundQueue.snapshot,
   attachAdvertScheduler,
   detachAdvertScheduler,
   tick

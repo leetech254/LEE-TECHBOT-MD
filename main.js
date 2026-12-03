@@ -25,6 +25,22 @@ const antiBanGuard = createMessageGuard({
 });
 const healthMetrics = createHealthMetrics();
 global.botHealth = healthMetrics;
+const rateNoticeAt = new Map();
+
+function shouldSendRateNotice(chatId) {
+    const key = String(chatId || 'unknown');
+    const now = Date.now();
+    const cooldownMs = Number(process.env.COMMAND_RATE_NOTICE_COOLDOWN_MS || 30_000);
+    const previous = rateNoticeAt.get(key) || 0;
+    if (now - previous < cooldownMs) return false;
+    rateNoticeAt.set(key, now);
+    if (rateNoticeAt.size > 1000) {
+        for (const [entry, timestamp] of rateNoticeAt) {
+            if (now - timestamp >= cooldownMs) rateNoticeAt.delete(entry);
+        }
+    }
+    return true;
+}
 
 // ==========================================
 // 1. INITIALIZE GLOBAL PREFIX PERMANENTLY
@@ -375,7 +391,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (userMessage.startsWith(global.prefix || '.') || prefixlessOrbitRequest || prefixlessOrbitControl || prefixlessOrbitQuestion || pendingOrbitInput) {
             const commandGuard = isAntiBanEnabled() ? antiBanGuard : messageGuard;
             if (!commandGuard.allowCommand(message.key.participant || message.key.remoteJid)) {
-                await sock.sendMessage(chatId, { text: '⏳ Please slow down and try again in a moment.' }, { quoted: message }).catch(() => {});
+                if (shouldSendRateNotice(chatId)) {
+                    await sock.sendMessage(chatId, { text: '⏳ Please slow down and try again in a moment.' }, { quoted: message }).catch(() => {});
+                }
                 return;
             }
             healthMetrics.recordCommand();

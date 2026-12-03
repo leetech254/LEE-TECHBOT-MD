@@ -3,6 +3,7 @@
 const path = require('path');
 const { readJson, atomicWriteJson } = require('../lib/runtime');
 const isOwnerOrSudo = require('../lib/isOwner');
+const { snapshot: outboundStatus } = require('../lib/outboundQueue');
 
 const file = path.join(process.cwd(), 'data', 'ownerControls.json');
 const state = readJson(file, { hideChannel: false, maintenance: false });
@@ -33,7 +34,8 @@ async function ownerControlsCommand(sock, chatId, message, input = '') {
     }
     if (command === 'ownerstatus') {
         const health = global.botHealth?.snapshot?.() || {};
-        return sock.sendMessage(chatId, { text: `╭━━〔 👑 OWNER STATUS 〕━━╮\n┃ Maintenance: *${status(global.ownerControls.maintenance)}*\n┃ Channel hidden: *${status(global.ownerControls.hideChannel)}*\n┃ Messages: *${health.messages || 0}*\n┃ Commands: *${health.commands || 0}*\n┃ Errors: *${health.errors || 0}*\n╰━━━━━━━━━━━━━━━━╯` }, { quoted: message });
+        const outbound = outboundStatus();
+        return sock.sendMessage(chatId, { text: `╭━━〔 👑 OWNER STATUS 〕━━╮\n┃ Maintenance: *${status(global.ownerControls.maintenance)}*\n┃ Channel hidden: *${status(global.ownerControls.hideChannel)}*\n┃ Messages: *${health.messages || 0}*\n┃ Commands: *${health.commands || 0}*\n┃ Errors: *${health.errors || 0}*\n┃ Outbound queue: *${outbound.pending} pending*\n┃ Delivery rate: *${outbound.recentPerMinute}/${outbound.maxPerWindow} per window*\n┃ Throttled: *${outbound.throttled}* | Retries: *${outbound.retries}*\n┃ Send failures: *${outbound.failures}*\n╰━━━━━━━━━━━━━━━━╯` }, { quoted: message });
     }
     return sock.sendMessage(chatId, { text: 'Usage: `.hidechannel on/off/status`, `.maintenance on/off/status`, or `.ownerstatus`' }, { quoted: message });
 }

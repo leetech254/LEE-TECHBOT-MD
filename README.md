@@ -77,6 +77,10 @@ The bot's direct-pairing web listener binds to `0.0.0.0` and uses `PAIRING_WEB_P
 
 For every host, use one running bot process per `AUTH_DIR`, allow outbound HTTPS/WebSocket connections to WhatsApp, and keep the service awake while pairing. This app uses a live Baileys WebSocket, so serverless functions that pause or end between requests are not supported. The direct-pair page and `/health` route share the bot's single Node process and provider-assigned port.
 
+### Outbound advert and channel safety
+
+Automated adverts and channel forwarding use a shared outbound queue. Deliveries are serialized, paced, capped per rolling window, and retried with backoff for transient WhatsApp or network errors. Replayed channel message IDs are suppressed, and repeated command-throttle notices are cooled down so a burst does not create a second burst of bot replies. Defaults are conservative and can be tuned with `OUTBOUND_MIN_DELAY_MS` (350 ms), `OUTBOUND_MAX_PER_WINDOW` (30), `OUTBOUND_RATE_WINDOW_MS` (60 seconds), `OUTBOUND_MAX_RETRIES` (2), `OUTBOUND_RETRY_BACKOFF_MS` (1500 ms), and `COMMAND_RATE_NOTICE_COOLDOWN_MS` (30 seconds). Use `.ownerstatus` to inspect pending outbound work, recent delivery rate, throttling, retries, and failures. These controls reduce spam and rate-limit risk but cannot guarantee immunity from WhatsApp enforcement.
+
 ---
 
 > 🔑 **Session & Pairing**
