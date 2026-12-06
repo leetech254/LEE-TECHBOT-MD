@@ -1,0 +1,67 @@
+'use strict'
+
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const {
+  getQuotedViewOnceMessage,
+  extractViewOnceMedia,
+  mediaPayload,
+  errorText
+} = require('../commands/viewonce')
+
+const command = (quotedMessage) => ({
+  key: { remoteJid: 'chat@g.us' },
+  message: {
+    extendedTextMessage: {
+      text: '.vv',
+      contextInfo: {
+        stanzaId: 'quoted-id',
+        participant: 'sender@s.whatsapp.net',
+        remoteJid: 'chat@g.us',
+        quotedMessage
+      }
+    }
+  }
+})
+
+test('extracts direct view-once image, video, and audio media', () => {
+  for (const [field, type] of [['imageMessage', 'image'], ['videoMessage', 'video'], ['audioMessage', 'audio']]) {
+    const media = extractViewOnceMedia({ message: { [field]: { viewOnce: true, caption: 'caption' } } })
+    assert.equal(media.type, type)
+    assert.equal(media.message.caption, 'caption')
+  }
+})
+
+test('extracts nested view-once V2 and extension wrappers inside ephemeral messages', () => {
+  const quoted = {
+    ephemeralMessage: {
+      message: {
+        viewOnceMessageV2Extension: {
+          message: { videoMessage: { mimetype: 'video/mp4', caption: 'nested' } }
+        }
+      }
+    }
+  }
+  const media = extractViewOnceMedia({ message: quoted })
+  assert.equal(media.type, 'video')
+  assert.equal(media.message.caption, 'nested')
+})
+
+test('rejects ordinary non-view-once media', () => {
+  assert.equal(extractViewOnceMedia({ message: { imageMessage: { caption: 'ordinary' } } }), null)
+})
+
+test('reconstructs quoted key fields for downstream media operations', () => {
+  const quoted = getQuotedViewOnceMessage(command({ viewOnceMessage: { message: { imageMessage: { viewOnce: true } } } }))
+  assert.deepEqual(quoted.key, {
+    remoteJid: 'chat@g.us', id: 'quoted-id', participant: 'sender@s.whatsapp.net', fromMe: undefined
+  })
+})
+
+test('builds a WhatsApp-compatible audio payload and friendly expiry feedback', () => {
+  const payload = mediaPayload({ type: 'audio', message: { ptt: true, mimetype: 'audio/ogg' } }, Buffer.from('x'))
+  assert.equal(payload.audio.toString(), 'x')
+  assert.equal(payload.mimetype, 'audio/ogg')
+  assert.equal(payload.ptt, true)
+  assert.match(errorText(new Error('download URL has expired')), /no longer available/i)
+})

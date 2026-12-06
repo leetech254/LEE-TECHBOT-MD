@@ -1,26 +1,108 @@
-const { downloadContentFromMessage } = require('@whiskeysockets/baileys');
+'use strict'
 
-async function viewonceCommand(sock, chatId, message) {
-    // Extract quoted imageMessage or videoMessage from your structure
-    const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    const quotedImage = quoted?.imageMessage;
-    const quotedVideo = quoted?.videoMessage;
+const { downloadContentFromMessage } = require('@whiskeysockets/baileys')
 
-    if (quotedImage && quotedImage.viewOnce) {
-        // Download and send the image
-        const stream = await downloadContentFromMessage(quotedImage, 'image');
-        let buffer = Buffer.from([]);
-        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-        await sock.sendMessage(chatId, { image: buffer, fileName: 'media.jpg', caption: quotedImage.caption || '' }, { quoted: message });
-    } else if (quotedVideo && quotedVideo.viewOnce) {
-        // Download and send the video
-        const stream = await downloadContentFromMessage(quotedVideo, 'video');
-        let buffer = Buffer.from([]);
-        for await (const chunk of stream) buffer = Buffer.concat([buffer, chunk]);
-        await sock.sendMessage(chatId, { video: buffer, fileName: 'media.mp4', caption: quotedVideo.caption || '' }, { quoted: message });
-    } else {
-        await sock.sendMessage(chatId, { text: '❌ Please reply to a view-once image or video.' }, { quoted: message });
-    }
+function unwrapMessage(content) {
+  let current = content || null
+  for (let depth = 0; depth < 6 && current; depth += 1) {
+    const nested = current.ephemeralMessage?.message
+      || current.viewOnceMessage?.message
+      || current.viewOnceMessageV2?.message
+      || current.viewOnceMessageV2Extension?.message
+    if (!nested || nested === current) break
+    current = nested
+  }
+  return current
 }
 
-module.exports = viewonceCommand; 
+function commandContextInfo(message) {
+  const direct = unwrapMessage(message?.message)
+  return direct?.extendedTextMessage?.contextInfo
+    || direct?.imageMessage?.contextInfo
+    || direct?.videoMessage?.contextInfo
+    || direct?.audioMessage?.contextInfo
+    || null
+}
+
+function getQuotedViewOnceMessage(message) {
+  const contextInfo = commandContextInfo(message)
+  const quoted = contextInfo?.quotedMessage
+  if (!quoted) return null
+  return { key: {
+    remoteJid: contextInfo.remoteJid || message?.key?.remoteJid,
+    id: contextInfo.stanzaId,
+    participant: contextInfo.participant,
+    fromMe: contextInfo.fromMe
+  }, message: quoted }
+}
+
+function extractViewOnceMedia(message) {
+  const original = message?.message || null
+  let content = unwrapMessage(original)
+  if (!content) return null
+
+  const wrapped = original?.ephemeralMessage?.message
+    || original?.viewOnceMessage?.message
+    || original?.viewOnceMessageV2?.message
+    || original?.viewOnceMessageV2Extension?.message
+
+  for (let depth = 0; depth < 6 && content; depth += 1) {
+    if (content.imageMessage && (wrapped || content.imageMessage.viewOnce === true)) return { type: 'image', message: content.imageMessage }
+    if (content.videoMessage && (wrapped || content.videoMessage.viewOnce === true)) return { type: 'video', message: content.videoMessage }
+    if (content.audioMessage && (wrapped || content.audioMessage.viewOnce === true)) return { type: 'audio', message: content.audioMessage }
+    const nested = content.ephemeralMessage?.message
+      || content.viewOnceMessage?.message
+      || content.viewOnceMessageV2?.message
+      || content.viewOnceMessageV2Extension?.message
+    if (!nested || nested === content) break
+    content = nested
+  }
+  return null
+}
+
+async function downloadMedia(media) {
+  if (!media?.message || !media.type) throw new Error('View-once media is unavailable.')
+  const stream = await downloadContentFromMessage(media.message, media.type)
+  const chunks = []
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk))
+  const buffer = Buffer.concat(chunks)
+  if (!buffer.length) throw new Error('The view-once media is empty or has expired.')
+  return buffer
+}
+
+function mediaPayload(media, buffer) {
+  if (media.type === 'audio') return { audio: buffer, mimetype: media.message.mimetype || 'audio/ogg; codecs=opus', ptt: media.message.ptt === true }
+  return { [media.type]: buffer }
+}
+
+function errorText(error) {
+  const message = String(error?.message || error || '')
+  if (/expired|unavailable|empty|download url|not found/i.test(message)) return '❌ This view-once media is no longer available. Ask the sender to send a fresh view-once message and reply to it with `.vv`.'
+  return '❌ I could not retrieve that view-once media. Please try a fresh view-once message.'
+}
+
+async function viewonceCommand(sock, chatId, message) {
+  const quoted = getQuotedViewOnceMessage(message)
+  if (!quoted) return sock.sendMessage(chatId, { text: '❌ Reply to a View Once image, video, or audio with `.vv`.' }, { quoted: message })
+
+  const media = extractViewOnceMedia(quoted)
+  if (!media) return sock.sendMessage(chatId, { text: '❌ That reply is not a supported View Once image, video, or audio message.' }, { quoted: message })
+
+  try {
+    const buffer = await downloadMedia(media)
+    const caption = media.message.caption || ''
+    return sock.sendMessage(chatId, { ...mediaPayload(media, buffer), ...(caption ? { caption } : {}) }, { quoted: message })
+  } catch (error) {
+    console.error('[viewonce] download failed:', error.message || error)
+    return sock.sendMessage(chatId, { text: errorText(error) }, { quoted: message })
+  }
+}
+
+module.exports = viewonceCommand
+module.exports.unwrapMessage = unwrapMessage
+module.exports.commandContextInfo = commandContextInfo
+module.exports.getQuotedViewOnceMessage = getQuotedViewOnceMessage
+module.exports.extractViewOnceMedia = extractViewOnceMedia
+module.exports.downloadMedia = downloadMedia
+module.exports.mediaPayload = mediaPayload
+module.exports.errorText = errorText

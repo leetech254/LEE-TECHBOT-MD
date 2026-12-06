@@ -617,7 +617,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             }
-            case userMessage === '.vv2':
+            case commandToken === '.vv2':
                 await vv2Command(sock, chatId, message, isOwnerOrSudoCheck);
                 commandExecuted = true;
                 break;
