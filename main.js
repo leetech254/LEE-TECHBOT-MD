@@ -1456,7 +1456,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             case userMessage.startsWith('.instagram') || userMessage.startsWith('.insta') || userMessage.startsWith('.ig'):
-                await instagramCommand(sock, chatId, message);
+                await downloadCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
             case userMessage.startsWith('.igsc'):
@@ -1468,7 +1468,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             case userMessage.startsWith('.fb') || userMessage.startsWith('.facebook'):
-                await facebookCommand(sock, chatId, message);
+                await downloadCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
             case userMessage.startsWith('.music'):
@@ -1493,7 +1493,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 commandExecuted = true;
                 break;
             case userMessage.startsWith('.tiktok') || userMessage.startsWith('.tt'):
-                await tiktokCommand(sock, chatId, message);
+                await downloadCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
             case userMessage.startsWith('.gpt') || userMessage.startsWith('.gemini'):

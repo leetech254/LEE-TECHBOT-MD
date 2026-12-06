@@ -5,6 +5,8 @@ const facebookCommand = require('./facebook');
 const tiktokCommand = require('./tiktok');
 const videoCommand = require('./video');
 const socialCommand = require('./social');
+const settings = require('../settings');
+const { isSupportedDirectUrl, downloadDirectMedia, sendDirectMedia } = require('../lib/directDownloader');
 
 const TRAILING_PUNCTUATION = /[\s\]})>,.!?;:'"]+$/g;
 
@@ -74,13 +76,28 @@ async function downloadCommand(sock, chatId, message) {
     }
 
     const handler = routeFor(url);
-    if (!handler) {
+    if (!handler && !isSupportedDirectUrl(url)) {
         return sock.sendMessage(chatId, {
-            text: '❌ Supported platforms: YouTube, TikTok, Instagram, Facebook, X/Twitter, Reddit, Pinterest, Threads, and Snapchat. Only public links are supported.'
+            text: '❌ Supported public platforms include YouTube, TikTok, Instagram, Facebook, X/Twitter, Reddit, Twitch, Vimeo, SoundCloud, Pinterest, Threads, Telegram, Bluesky, Bilibili, Rumble, Dailymotion, VK, LinkedIn, Tumblr, Weibo, Kick, and Snapchat.'
         }, { quoted: message });
     }
 
     try {
+        if (isSupportedDirectUrl(url)) {
+            await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } }).catch(() => {});
+            try {
+                const media = await downloadDirectMedia(url, {
+                    format: /(?:^|\s)(?:mp3|audio)(?:\s|$)/i.test(text) ? 'mp3' : /(?:^|\s)mp4(?:\s|$)/i.test(text) ? 'mp4' : 'auto',
+                    quality: /(?:^|\s)1080(?:p)?(?:\s|$)/i.test(text) ? '1080' : 'best'
+                });
+                await sendDirectMedia(sock, chatId, message, media, `𝗗𝗢𝗪𝗡𝗟𝗢𝗔𝗗𝗘𝗗 𝗕𝗬 ${settings.botName || 'LEE TECH BOT'}`);
+                await sock.sendMessage(chatId, { react: { text: '✅', key: message.key } }).catch(() => {});
+                return;
+            } catch (directError) {
+                console.warn('[download] direct HTTPS provider failed; trying legacy route:', directError.message || directError);
+                if (!handler) throw directError;
+            }
+        }
         const routed = {
             ...message,
             message: { conversation: `${commandFor(handler)} ${url}` }
@@ -99,3 +116,4 @@ module.exports.routeFor = routeFor;
 module.exports.extractUrl = extractUrl;
 module.exports.cleanUrl = cleanUrl;
 module.exports.messageText = messageText;
+module.exports.isSupportedDirectUrl = isSupportedDirectUrl;

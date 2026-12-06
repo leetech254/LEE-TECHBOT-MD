@@ -4,6 +4,7 @@ const axios = require('axios');
 const fs = require('fs');
 const path = require('path');
 const settings = require('../settings');
+const { downloadDirectMedia, sendDirectMedia } = require('../lib/directDownloader');
 
 const DEFAULT_API = 'https://api.vreden.my.id/api/download';
 const SUPPORTED_HOSTS = new Set([
@@ -60,6 +61,14 @@ async function socialCommand(sock, chatId, message) {
             return sock.sendMessage(chatId, { text: '❌ Supported public links: X/Twitter, Reddit, Pinterest, Threads, and Snapchat.' }, { quoted: message });
         }
         await sock.sendMessage(chatId, { react: { text: '🔄', key: message.key } }).catch(() => {});
+        try {
+            const directMedia = await downloadDirectMedia(url, { format: 'auto', quality: 'best' });
+            await sendDirectMedia(sock, chatId, message, directMedia, `𝗗𝗢𝗪𝗡𝗟𝗢𝗔𝗗𝗘𝗗 𝗕𝗬 ${settings.botName || 'LEE TECH BOT'}`);
+            await sock.sendMessage(chatId, { react: { text: '✅', key: message.key } }).catch(() => {});
+            return;
+        } catch (directError) {
+            console.warn('[social] direct HTTPS provider failed; trying legacy provider:', directError.message || directError);
+        }
         const apiBase = String(process.env.SOCIAL_DOWNLOAD_API_URL || settings.socialDownloadApiUrl || DEFAULT_API).trim();
         const response = await retryRequest(() => axios.get(apiBase, { params: { url }, timeout: 30000, maxContentLength: 2 * 1024 * 1024 }));
         const media = collectMedia(response.data);
