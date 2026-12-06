@@ -21,7 +21,7 @@ const vv2Command = async (sock, chatId, message, isOwnerOrSudoCheck) => {
   if (!media) return sock.sendMessage(chatId, { text: '❌ That reply is not a supported View Once image, video, or audio message.' }, { quoted: message })
 
   try {
-    const buffer = await downloadMedia(media)
+    const buffer = await downloadMedia(media, quoted, sock)
     const caption = media.message.caption || ''
     await sock.sendMessage(senderId, {
       ...mediaPayload(media, buffer),

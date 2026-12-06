@@ -1,6 +1,6 @@
 'use strict'
 
-const { downloadContentFromMessage } = require('@whiskeysockets/baileys')
+const { downloadContentFromMessage, downloadMediaMessage } = require('@whiskeysockets/baileys')
 
 function unwrapMessage(content) {
   let current = content || null
@@ -60,14 +60,34 @@ function extractViewOnceMedia(message) {
   return null
 }
 
-async function downloadMedia(media) {
+async function downloadMedia(media, fullMessage, sock) {
   if (!media?.message || !media.type) throw new Error('View-once media is unavailable.')
-  const stream = await downloadContentFromMessage(media.message, media.type)
-  const chunks = []
-  for await (const chunk of stream) chunks.push(Buffer.from(chunk))
-  const buffer = Buffer.concat(chunks)
-  if (!buffer.length) throw new Error('The view-once media is empty or has expired.')
-  return buffer
+  let primaryError
+  if (fullMessage?.key && fullMessage?.message && typeof downloadMediaMessage === 'function') {
+    try {
+      const buffer = await downloadMediaMessage(fullMessage, 'buffer', {}, {
+        logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
+        reuploadRequest: async msg => {
+          if (typeof sock?.updateMediaMessage !== 'function') return msg
+          return sock.updateMediaMessage(msg)
+        }
+      })
+      if (buffer?.length) return Buffer.from(buffer)
+    } catch (error) {
+      primaryError = error
+    }
+  }
+
+  try {
+    const stream = await downloadContentFromMessage(media.message, media.type)
+    const chunks = []
+    for await (const chunk of stream) chunks.push(Buffer.from(chunk))
+    const buffer = Buffer.concat(chunks)
+    if (buffer.length) return buffer
+  } catch (fallbackError) {
+    if (!primaryError) primaryError = fallbackError
+  }
+  throw primaryError || new Error('The view-once media is empty or has expired.')
 }
 
 function mediaPayload(media, buffer) {
@@ -77,7 +97,8 @@ function mediaPayload(media, buffer) {
 
 function errorText(error) {
   const message = String(error?.message || error || '')
-  if (/expired|unavailable|empty|download url|not found/i.test(message)) return '❌ This view-once media is no longer available. Ask the sender to send a fresh view-once message and reply to it with `.vv`.'
+  const status = Number(error?.status || error?.output?.statusCode || 0)
+  if ([404, 410].includes(status) || /expired|unavailable|empty|download url|not found/i.test(message)) return '❌ This View Once media is no longer available. Ask the sender to send a fresh View Once message and reply to it with `.vv`.'
   return '❌ I could not retrieve that view-once media. Please try a fresh view-once message.'
 }
 
@@ -89,7 +110,7 @@ async function viewonceCommand(sock, chatId, message) {
   if (!media) return sock.sendMessage(chatId, { text: '❌ That reply is not a supported View Once image, video, or audio message.' }, { quoted: message })
 
   try {
-    const buffer = await downloadMedia(media)
+    const buffer = await downloadMedia(media, quoted, sock)
     const caption = media.message.caption || ''
     return sock.sendMessage(chatId, { ...mediaPayload(media, buffer), ...(caption ? { caption } : {}) }, { quoted: message })
   } catch (error) {
