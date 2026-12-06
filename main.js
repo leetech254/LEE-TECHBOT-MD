@@ -229,6 +229,7 @@ const handleJoinApproval = require('./commands/joinapproval');
 const savestatusCommand = require('./commands/savestatus');
 const broadcastCommand = require('./commands/broadcast');
 const { advertCommand, handleChannelUpdate } = require('./commands/advert');
+const { orbitGrowthCommand, parsePrefixlessRequest, parsePrefixlessControl, parseCustomerQuestion, parsePendingCustomerInput, clearPendingCustomerLookup } = require('./commands/orbitGrowth');
 const nightmodeCommand = require('./commands/nightmode');
 const backupCommand = require('./commands/backup');
 const antispamCommand = require('./commands/antispam');
@@ -323,6 +324,16 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const senderIsSudo = await isSudo(senderId).catch(()=>false);
         const senderIsOwnerOrSudo = await isOwnerOrSudo(senderId, sock, chatId).catch(()=>false);
         const isOwnerOrSudoCheck = message.key.fromMe || senderIsOwnerOrSudo;
+        const incomingOrbitText = message.message?.conversation || message.message?.extendedTextMessage?.text || message.message?.imageMessage?.caption || message.message?.videoMessage?.caption || '';
+        const incomingOrbitControl = parsePrefixlessControl(incomingOrbitText, { prefix: global.prefix });
+        const incomingOrbitOrder = parsePrefixlessRequest(incomingOrbitText);
+        const incomingOrbitPending = !isGroup ? parsePendingCustomerInput(chatId, incomingOrbitText) : null;
+        const isOrbitCustomerSupportMessage = !isGroup && (
+            ['order', 'orders'].includes(incomingOrbitOrder?.action) ||
+            Boolean(parseCustomerQuestion(incomingOrbitText)) ||
+            ['order', 'orders'].includes(incomingOrbitPending?.action)
+        );
+
         // Enforce the selected mode before buttons, rate-limit replies, fast
         // commands, moderation, and the normal command router. This prevents
         // non-authorized users from bypassing mode restrictions through menu
@@ -331,7 +342,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         try {
             modeData = loadBotMode();
         } catch (error) {}
-        if (!canProcessMessage({ mode: modeData.mode, isPublic: modeData.isPublic, isGroup, isOwnerOrSudo: isOwnerOrSudoCheck })) return;
+        if (!canProcessMessage({ mode: modeData.mode, isPublic: modeData.isPublic, isGroup, isOwnerOrSudo: isOwnerOrSudoCheck || isOrbitCustomerSupportMessage })) return;
         if (global.ownerControls?.maintenance && !isOwnerOrSudoCheck) return;
 
         // Handle button responses
@@ -371,7 +382,13 @@ async function handleMessages(sock, messageUpdate, printLog) {
             message.message?.buttonsResponseMessage?.selectedButtonId ||
             '';
         let userMessage = String(extractedText).toLowerCase().replace(/\.\s+/g, '.').trim();
-        if (userMessage.startsWith(global.prefix || '.')) {
+        const prefixlessOrbitRequest = parsePrefixlessRequest(extractedText);
+        const prefixlessOrbitControl = parsePrefixlessControl(extractedText, { prefix: global.prefix });
+        const prefixlessOrbitQuestion = !isGroup && !prefixlessOrbitRequest && !prefixlessOrbitControl ? parseCustomerQuestion(extractedText) : null;
+        const pendingOrbitInput = !isGroup && !prefixlessOrbitRequest && !prefixlessOrbitControl && !prefixlessOrbitQuestion
+            ? parsePendingCustomerInput(chatId, extractedText)
+            : null;
+        if (userMessage.startsWith(global.prefix || '.') || prefixlessOrbitRequest || prefixlessOrbitControl || prefixlessOrbitQuestion || pendingOrbitInput) {
             const commandGuard = isAntiBanEnabled() ? antiBanGuard : messageGuard;
             if (!commandGuard.allowCommand(message.key.participant || message.key.remoteJid)) {
                 if (shouldSendRateNotice(chatId)) {
@@ -464,7 +481,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
 
         // PM blocker
-        if (!isGroup && !message.key.fromMe && !senderIsSudo) {
+        const isAuthorizedOrbitAdminMessage = isOwnerOrSudoCheck && (incomingOrbitControl || incomingOrbitOrder?.action === 'reply');
+        if (!isGroup && !message.key.fromMe && !senderIsSudo && !isOrbitCustomerSupportMessage && !isAuthorizedOrbitAdminMessage) {
             try {
                 const pmState = readPmBlockerState();
                 if (pmState.enabled) {
@@ -480,9 +498,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
         let isCmd = false;
 
         if (actualPrefix === '') {
-            isCmd = userMessage.length > 0;
+            isCmd = userMessage.length > 0 || Boolean(prefixlessOrbitRequest) || Boolean(prefixlessOrbitControl) || Boolean(prefixlessOrbitQuestion) || Boolean(pendingOrbitInput);
         } else {
-            isCmd = userMessage.startsWith(actualPrefix);
+            isCmd = userMessage.startsWith(actualPrefix) || Boolean(prefixlessOrbitRequest) || Boolean(prefixlessOrbitControl) || Boolean(prefixlessOrbitQuestion) || Boolean(pendingOrbitInput);
         }
         const slashStatusCommand = /^\/(?:to|tog)status(?:\s|$)/i.test(userMessage);
         if (slashStatusCommand) isCmd = true;
@@ -529,6 +547,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
             }
         }
 
+        if (prefixlessOrbitControl) {
+            userMessage = `.orbit ${prefixlessOrbitControl.action}`;
+        } else if (prefixlessOrbitRequest) {
+            userMessage = `.orbit ${prefixlessOrbitRequest.action}${prefixlessOrbitRequest.rest ? ` ${prefixlessOrbitRequest.rest}` : ''}`;
+        } else if (prefixlessOrbitQuestion) {
+            userMessage = prefixlessOrbitQuestion.orderId
+                ? `.orbit order ${prefixlessOrbitQuestion.orderId}`
+                : `.orbit faq ${prefixlessOrbitQuestion.topic}`;
+        } else if (pendingOrbitInput) {
+            clearPendingCustomerLookup(chatId);
+            userMessage = `.orbit ${pendingOrbitInput.action}${pendingOrbitInput.rest ? ` ${pendingOrbitInput.rest}` : ''}`;
+        } else if (slashStatusCommand) {
             userMessage = `.${userMessage.slice(1).trim()}`;
         } else if (actualPrefix !== '') {
             userMessage = '.' + userMessage.slice(actualPrefix.length).trim();
@@ -540,6 +570,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
         
         console.log(`📝 Command used in ${isGroup ? 'group' : 'private'}: ${userMessage}`);
 
+        const isCustomerOrderLookup = isOrbitCustomerSupportMessage;
+        if (modeData.mode === 'private' && !isOwnerOrSudoCheck && !isCustomerOrderLookup) {
             return;
         }
 
@@ -747,6 +779,10 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 break;
             case commandToken === '.advert':
                 await advertCommand(sock, chatId, message, rawText, { isOwnerOrSudoCheck, isGroup, prefix: global.prefix });
+                commandExecuted = true;
+                break;
+            case commandToken === '.orbit':
+                await orbitGrowthCommand(sock, chatId, message, rawText, { isOwnerOrSudoCheck, isGroup, prefix: global.prefix });
                 commandExecuted = true;
                 break;
                 
