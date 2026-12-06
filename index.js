@@ -34,7 +34,8 @@ const {
     proto,
     jidNormalizedUser,
     makeCacheableSignalKeyStore,
-    delay
+    delay,
+    fetchLatestWaWebVersion
 } = require("@whiskeysockets/baileys")
 const NodeCache = require("node-cache")
 // Using a lightweight persisted store instead of makeInMemoryStore (compat across versions)
@@ -569,6 +570,26 @@ function startHostPairingWebServer() {
     })
 }
 
+async function resolveWhatsAppWebVersion() {
+    const fallback = [2, 3000, 1043857760]
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
+    try {
+        const result = await fetchLatestWaWebVersion({ signal: controller.signal })
+        const version = result?.version
+        if (Array.isArray(version) && version.length === 3 && version.every(Number.isInteger)) {
+            console.log(`[whatsapp] Using live WhatsApp Web version ${version.join('.')}${result.isLatest ? '' : ' (fallback)'}.`)
+            return version
+        }
+        throw new Error('WhatsApp Web returned an invalid client revision.')
+    } catch (error) {
+        console.warn(`[whatsapp] Live Web version lookup failed; using bundled fallback ${fallback.join('.')}: ${error.name === 'AbortError' ? 'timeout' : error.message || error}`)
+        return fallback
+    } finally {
+        clearTimeout(timeout)
+    }
+}
+
 async function startXeonBotInc() {
     if (activeSocket || socketStartInFlight || global.__updateRestarting || global.__shutdownRequested || terminalPairingStopped) return activeSocket
     socketStartInFlight = true
@@ -680,12 +701,15 @@ async function startXeonBotInc() {
         }
         const msgRetryCounterCache = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false, maxKeys: 1000 })
 
+        const whatsappWebVersion = await resolveWhatsAppWebVersion()
         const XeonBotInc = makeWASocket({
-            // Use the Web version bundled and tested with Baileys rc14.
-            // Fetching a newer Web version can invalidate phone pairing codes.
+            // Baileys rc14's bundled revision can become stale between releases.
+            // WhatsApp rejects stale Web revisions with status 405, so use the
+            // live revision and retain a bundled fallback for offline startup.
+            version: whatsappWebVersion,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: false,
-            browser: ["Ubuntu", "Chrome", "20.0.04"],
+            browser: ["Ubuntu", "Chrome", "131.0.0.0"],
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
