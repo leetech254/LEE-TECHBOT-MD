@@ -533,11 +533,21 @@ function startHostPairingWebServer() {
             if (!activeSocket || !hostPairingRuntime.ready) throw Object.assign(new Error('The WhatsApp connection is not ready.'), { statusCode: 503 })
             hostWebPairingCodeInFlight = true
             try {
-                const code = await activeSocket.requestPairingCode(phone)
+                const socket = activeSocket
+                const request = socket.requestPairingCode(phone)
+                const timeout = new Promise((_, reject) => {
+                    const timer = setTimeout(() => reject(Object.assign(new Error('WhatsApp did not return a pairing code within 20 seconds.'), { statusCode: 504 })), 20_000)
+                    timer.unref?.()
+                })
+                const code = await Promise.race([request, timeout])
+                if (!code || !String(code).trim()) throw Object.assign(new Error('WhatsApp returned an empty pairing code.'), { statusCode: 502 })
                 hostPairingRuntime.error = ''
-                return code
+                console.log(`[pairing-web] Pairing code issued for ${phone}.`)
+                return String(code)
             } catch (error) {
-                hostPairingRuntime.error = 'WhatsApp did not confirm the pairing-code request. Try QR mode or retry later.'
+                const detail = String(error?.message || error || 'unknown error').replace(/[\r\n]+/g, ' ').slice(0, 180)
+                hostPairingRuntime.error = `Pairing code request failed: ${detail}`
+                console.error(`[pairing-web] Pairing code request failed for ${phone}: ${detail}`)
                 throw error
             } finally {
                 hostWebPairingCodeInFlight = false
