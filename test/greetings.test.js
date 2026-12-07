@@ -43,9 +43,13 @@ test('automatic greetings persist configuration and send a formatted owner updat
 });
 
 test('greeting times use strict 24-hour HH:MM parsing', () => {
-    const { parseTime } = require(path.join(repo, 'commands', 'greetings.js'));
+    const { parseTime, buildGreeting, formatUptime } = require(path.join(repo, 'commands', 'greetings.js'));
     assert.equal(parseTime('7:05'), '07:05');
     assert.equal(parseTime('23:59'), '23:59');
     assert.equal(parseTime('24:00'), null);
     assert.equal(parseTime('12:60'), null);
+    const message = buildGreeting('morning', {}, new Date('2026-12-08T04:00:00Z'), 'Sunny, 24°C (Nairobi)');
+    assert.match(message, /Uptime:/);
+    assert.match(message, /Sunny, 24°C/);
+    assert.equal(formatUptime(3661), '1h 1m 1s');
 });

@@ -7,10 +7,12 @@ const settings = require('../settings');
 
 const SETTINGS_PATH = path.join(DATA_DIR, 'greetings.json');
 const TICK_MS = 60 * 1000;
-const MAX_RETRY_MS = 10 * 60 * 1000;
+const WEATHER_CACHE_MS = 10 * 60 * 1000;
 let activeSocket = null;
 let schedulerTimer = null;
 let sending = false;
+let weatherCache = { key: '', value: '', expiresAt: 0 };
+let weatherInFlight = null;
 
 const CLOSINGS = [
     'Have a great day and keep building smarter.',
@@ -89,6 +91,47 @@ function ownerJid(sock) {
     return number ? `${number}@s.whatsapp.net` : '';
 }
 
+function formatUptime(seconds = process.uptime()) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const days = Math.floor(total / 86400);
+    const hours = Math.floor((total % 86400) / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    return [days ? `${days}d` : '', hours ? `${hours}h` : '', minutes ? `${minutes}m` : '', `${secs}s`].filter(Boolean).join(' ') || '0s';
+}
+
+function weatherLocation() {
+    return String(process.env.WEATHER_LOCATION || process.env.WEATHER_CITY || 'Nairobi').trim() || 'Nairobi';
+}
+
+async function fetchWeather() {
+    const location = weatherLocation();
+    const key = location.toLowerCase();
+    if (weatherCache.key === key && weatherCache.expiresAt > Date.now()) return weatherCache.value;
+    if (weatherInFlight) return weatherInFlight;
+    weatherInFlight = (async () => {
+        try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 5000);
+            try {
+                const response = await fetch(`https://wttr.in/${encodeURIComponent(location)}?format=j1`, {
+                    headers: { 'User-Agent': 'LEE-TECHBOT/2.0 weather status' }, signal: controller.signal
+                });
+                if (!response.ok) throw new Error(`weather service returned ${response.status}`);
+                const current = (await response.json())?.current_condition?.[0];
+                const description = current?.weatherDesc?.[0]?.value || 'conditions unavailable';
+                const value = `${description}, ${current?.temp_C ?? '?'}°C, humidity ${current?.humidity ?? '?'}%, wind ${current?.windspeedKmph ?? '?'} km/h (${location})`;
+                weatherCache = { key, value, expiresAt: Date.now() + WEATHER_CACHE_MS };
+                return value;
+            } finally { clearTimeout(timeout); }
+        } catch (error) {
+            console.warn('[greetings] Weather unavailable:', error.message || error);
+            return `Weather unavailable (${location})`;
+        } finally { weatherInFlight = null; }
+    })();
+    return weatherInFlight;
+}
+
 function enabledSettingsSummary() {
     const read = (name, fallback = false) => {
         try {
@@ -116,13 +159,13 @@ function enabledSettingsSummary() {
     ].join('\n');
 }
 
-function buildGreeting(type, state, now = new Date()) {
+function buildGreeting(type, state, now = new Date(), weather = `Weather unavailable (${weatherLocation()})`) {
     const current = dateParts(now);
     const isMorning = type === 'morning';
     const title = isMorning ? 'GOOD MORNING' : 'GOOD EVENING';
     const greeting = isMorning ? 'Good morning' : 'Good evening';
     const closing = CLOSINGS[(Number(current.date.replace(/-/g, '')) + (isMorning ? 0 : 1)) % CLOSINGS.length];
-    return `╭━━〔 ${isMorning ? '☀️' : '🌙'} ${title} — LEE TECH 〕━━╮\n┃ ${greeting}, ${settings.botName}!\n┃ 🤖 *LEE TECH bot is running*\n┃ ✅ WhatsApp connection: Online\n┃ 🕒 Local time: ${current.time} (${settings.timezone})\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n⚙️ *Enabled settings*\n${enabledSettingsSummary()}\n\n${closing}\n\n_Manage this update with .greeting status_`;
+    return `╭━━〔 ${isMorning ? '☀️' : '🌙'} ${title} — LEE TECH 〕━━╮\n┃ ${greeting}, ${settings.botName}!\n┃ 🤖 *LEE TECH bot is running*\n┃ ✅ WhatsApp connection: Online\n┃ 🕒 Local time: ${current.time} (${settings.timezone})\n┃ ⏱️ Uptime: ${formatUptime()}\n┃ 🌤️ Weather: ${weather}\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n⚙️ *Enabled settings*\n${enabledSettingsSummary()}\n\n${closing}\n\n_Manage this update with .greeting status_`;
 }
 
 function dueType(state, now = new Date()) {
@@ -141,7 +184,8 @@ async function sendGreeting(sock, type, force = false) {
     if (!jid) return false;
     sending = true;
     try {
-        await sock.sendMessage(jid, { text: buildGreeting(type, state) });
+        const weather = await fetchWeather();
+        await sock.sendMessage(jid, { text: buildGreeting(type, state, new Date(), weather) });
         const updated = loadState();
         const sentAt = Date.now();
         if (type === 'morning') updated.lastMorningDate = current.date;
@@ -231,4 +275,4 @@ async function greetingCommand(sock, chatId, message, userMessage, context = {})
     return reply(sock, chatId, message, 'Usage: `.greeting on/off/status`, `.greeting set 07:00 19:00`, `.greeting now morning/evening`');
 }
 
-module.exports = { SETTINGS_PATH, CLOSINGS, defaultState, loadState, saveState, parseTime, dateParts, buildGreeting, dueType, sendGreeting, greetingCommand, attachGreetingScheduler, detachGreetingScheduler, tick };
+module.exports = { SETTINGS_PATH, CLOSINGS, defaultState, loadState, saveState, parseTime, dateParts, formatUptime, weatherLocation, fetchWeather, buildGreeting, dueType, sendGreeting, greetingCommand, attachGreetingScheduler, detachGreetingScheduler, tick };
