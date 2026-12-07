@@ -55,3 +55,13 @@ test('background WhatsApp handlers and store writes use rejection-safe boundarie
     assert.match(indexSource, /void runSafely\('status\.update'/);
     assert.match(indexSource, /Periodic write failed/);
 });
+
+test('asynchronous antidelete persistence failures cannot become unhandled rejections', () => {
+    assert.match(source, /Promise\.resolve\(storeMessage\(sock, message\)\)\.catch/);
+    assert.match(source, /\[antidelete\] Message persistence failed/);
+});
+
+test('autoread acknowledgement cannot block the command router indefinitely', () => {
+    assert.match(source, /Promise\.race\(\[\s*handleAutoread\(sock, message\)/);
+    assert.match(source, /setTimeout\(resolve, 5000\)/);
+});

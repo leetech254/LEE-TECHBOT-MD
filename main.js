@@ -337,12 +337,27 @@ async function handleMessages(sock, messageUpdate, printLog) {
         if (messageGuard.isDuplicate(message.key?.id)) return;
         healthMetrics.recordMessage();
 
-        // Handle autoread safely
-        await handleAutoread(sock, message).catch(()=>null);
+        // Handle autoread safely. A read acknowledgement is optional and can
+        // stall during a degraded WhatsApp connection; never let it block the
+        // command router indefinitely.
+        await Promise.race([
+            handleAutoread(sock, message),
+            new Promise((resolve) => setTimeout(resolve, 5000))
+        ]).catch(() => null);
 
         // Store message for antidelete feature
         if (message.message) {
-            try { storeMessage(sock, message); } catch(e) {}
+            try {
+                // storeMessage may download view-once media asynchronously. Do
+                // not leave its rejection detached: Node can terminate the
+                // process on an unhandled rejection, making the bot silently
+                // stop responding after a later media failure.
+                Promise.resolve(storeMessage(sock, message)).catch((error) => {
+                    console.error('[antidelete] Message persistence failed:', error?.stack || error?.message || error);
+                });
+            } catch (error) {
+                console.error('[antidelete] Could not start message persistence:', error?.stack || error?.message || error);
+            }
         }
 
         // Handle message revocation
