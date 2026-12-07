@@ -808,8 +808,9 @@ async function startXeonBotInc() {
                     continue
                 }
                 // Private/public/group/DM access is enforced by main.js through
-                // the persisted mode and linked owner/sudo identity.
-                if (mek.key?.id?.startsWith('BAE5') && mek.key.id.length === 16) continue
+                // the persisted mode and linked owner/sudo identity. Do not
+                // filter by message-ID prefix here: BAE5 IDs are valid for
+                // outgoing/self-chat messages, including owner commands.
 
                 try {
                     await handleMessages(XeonBotInc, { ...chatUpdate, messages: [mek] }, true)

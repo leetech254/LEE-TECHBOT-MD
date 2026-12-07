@@ -38,3 +38,9 @@ test('command failures are recorded and reported instead of swallowed silently',
     assert.match(source, /I received that command, but could not complete it/);
     assert.match(source, /Could not send command error reply/);
 });
+
+test('self-chat messages are not discarded by an outgoing message ID prefix', () => {
+    const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+    assert.doesNotMatch(indexSource, /mek\.key\?\.id\?\.startsWith\('BAE5'\)/);
+    assert.match(indexSource, /BAE5 IDs are valid for/);
+});
