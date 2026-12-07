@@ -47,3 +47,11 @@ test('self-chat messages are not discarded by an outgoing message ID prefix', ()
     assert.doesNotMatch(indexSource, /mek\.key\?\.id\?\.startsWith\('BAE5'\)/);
     assert.match(indexSource, /BAE5 IDs are valid for/);
 });
+
+test('background WhatsApp handlers and store writes use rejection-safe boundaries', () => {
+    const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+    assert.match(indexSource, /function runSafely\(label, task\)/);
+    assert.match(indexSource, /void runSafely\('group-participants\.update'/);
+    assert.match(indexSource, /void runSafely\('status\.update'/);
+    assert.match(indexSource, /Periodic write failed/);
+});

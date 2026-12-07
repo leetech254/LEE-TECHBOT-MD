@@ -84,7 +84,13 @@ ensureRuntimeDirs()
 // Initialize store
 store.readFromFile()
 const settings = require('./settings')
-setInterval(() => store.writeToFile(), settings.storeWriteInterval || 10000)
+setInterval(() => {
+    try {
+        Promise.resolve(store.writeToFile()).catch(error => console.error('[store] Periodic write failed:', error?.stack || error?.message || error))
+    } catch (error) {
+        console.error('[store] Periodic write failed:', error?.stack || error?.message || error)
+    }
+}, settings.storeWriteInterval || 10000)
 let reconnectAttempts = 0
 let streamRestartAttempts = 0
 let ackStreamAttempts = 0
@@ -130,6 +136,16 @@ function wasDeletedMessage(remoteJid, messageId) {
 function isSignalDecryptError(error) {
     const text = String(error?.stack || error?.message || error || '').toLowerCase()
     return /bad mac|verif(?:y|ication)mac|failed to decrypt|decrypt.*session|known session|signal.*session|waiting for this message|over\s+\d+\s+messages?\s+into\s+the\s+future/.test(text)
+}
+
+function runSafely(label, task) {
+    return Promise.resolve()
+        .then(task)
+        .catch(error => {
+            console.error(`[event:${label}] Handler failed:`, error?.stack || error?.message || error)
+            if (isSignalDecryptError(error)) scheduleSignalSessionRecovery(error)
+            return undefined
+        })
 }
 
 function logDecryptWarningOnce(messageId, error) {
@@ -1320,22 +1336,24 @@ async function startXeonBotInc() {
         }
     });
 
-    XeonBotInc.ev.on('group-participants.update', async (update) => {
-        await handleGroupParticipantUpdate(XeonBotInc, update);
+    XeonBotInc.ev.on('group-participants.update', (update) => {
+        void runSafely('group-participants.update', () => handleGroupParticipantUpdate(XeonBotInc, update));
     });
 
-    XeonBotInc.ev.on('messages.upsert', async (m) => {
-        if (m.messages[0].key && m.messages[0].key.remoteJid === 'status@broadcast') {
-            await handleStatus(XeonBotInc, m);
-        }
+    XeonBotInc.ev.on('messages.upsert', (m) => {
+        void runSafely('status.messages.upsert', async () => {
+            if (m?.messages?.[0]?.key?.remoteJid === 'status@broadcast') {
+                await handleStatus(XeonBotInc, m);
+            }
+        });
     });
 
-    XeonBotInc.ev.on('status.update', async (status) => {
-        await handleStatus(XeonBotInc, status);
+    XeonBotInc.ev.on('status.update', (status) => {
+        void runSafely('status.update', () => handleStatus(XeonBotInc, status));
     });
 
-    XeonBotInc.ev.on('messages.reaction', async (status) => {
-        await handleStatus(XeonBotInc, status);
+    XeonBotInc.ev.on('messages.reaction', (status) => {
+        void runSafely('messages.reaction', () => handleStatus(XeonBotInc, status));
     });
 
     socketStartInFlight = false
