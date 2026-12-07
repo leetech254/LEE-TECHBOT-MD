@@ -1,8 +1,7 @@
-const fs = require('fs').promises;
-const { existsSync, writeFileSync } = require('fs');
+const { existsSync, readFileSync } = require('fs');
 const path = require('path');
 const isOwnerOrSudo = require('../lib/isOwner');
-const { DATA_DIR } = require('../lib/runtime');
+const { DATA_DIR, ensureRuntimeDirs, atomicWriteJson } = require('../lib/runtime');
 
 const channelInfo = {
     contextInfo: {
@@ -18,16 +17,37 @@ const channelInfo = {
 
 const configPath = path.join(DATA_DIR, 'autoStatus.json');
 const processedStatuses = new Set(); // Prevents duplicate processing in the same session
+const defaultConfig = Object.freeze({ enabled: false, reactOn: false, emoji: 'random' });
 
-// Synchronous check only on startup
-if (!existsSync(configPath)) {
-    const dir = path.dirname(configPath);
-    if (!existsSync(dir)) require('fs').mkdirSync(dir, { recursive: true });
-    writeFileSync(configPath, JSON.stringify({ 
-        enabled: false, 
-        reactOn: false,
-        emoji: 'random' 
-    }));
+function ensureConfigFile() {
+    ensureRuntimeDirs();
+    if (!existsSync(configPath)) atomicWriteJson(configPath, defaultConfig);
+}
+
+function readConfig() {
+    ensureConfigFile();
+    try {
+        const parsed = JSON.parse(readFileSync(configPath, 'utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid auto status configuration');
+        return { ...defaultConfig, ...parsed };
+    } catch (error) {
+        console.warn(`[autostatus] Resetting unavailable or invalid configuration: ${error.message || error}`);
+        atomicWriteJson(configPath, defaultConfig);
+        return { ...defaultConfig };
+    }
+}
+
+function writeConfig(config) {
+    ensureConfigFile();
+    atomicWriteJson(configPath, { ...defaultConfig, ...config });
+}
+
+// Initialize the file when possible, but do not prevent the bot from starting
+// if the panel briefly has not mounted its persistent directory yet.
+try {
+    ensureConfigFile();
+} catch (error) {
+    console.warn(`[autostatus] State file will be created on first use: ${error.message || error}`);
 }
 
 async function autoStatusCommand(sock, chatId, msg, args) {
@@ -39,8 +59,7 @@ async function autoStatusCommand(sock, chatId, msg, args) {
             return await sock.sendMessage(chatId, { text: '❌ This command can only be used by the owner!', ...channelInfo });
         }
 
-        let data = await fs.readFile(configPath, 'utf-8');
-        let config = JSON.parse(data);
+        let config = readConfig();
 
         if (!args || args.length === 0) {
             const status = config.enabled ? 'ON ✅' : 'OFF ❌';
@@ -79,7 +98,7 @@ async function autoStatusCommand(sock, chatId, msg, args) {
                 return await sock.sendMessage(chatId, { text: '❌ Invalid command!', ...channelInfo });
         }
 
-        await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+        writeConfig(config);
         await sock.sendMessage(chatId, { text: message, ...channelInfo });
 
     } catch (error) {
@@ -100,8 +119,7 @@ async function reactToStatus(sock, statusKey, emoji) {
 
 async function handleStatusUpdate(sock, status) {
     try {
-        const data = await fs.readFile(configPath, 'utf-8');
-        const config = JSON.parse(data);
+        const config = readConfig();
 
         if (!config.enabled && !config.reactOn) return;
 
