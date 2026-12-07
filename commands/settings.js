@@ -13,6 +13,7 @@ const isOwnerOrSudo = require('../lib/isOwner');
 const { resolveGroupTarget, targetHelp } = require('../lib/groupTarget');
 const { loadBotMode } = require('../lib/mode');
 const { DATA_DIR } = require('../lib/runtime');
+const { loadState: loadGreetingState } = require('./greetings');
 
 async function settingsCommand(sock, chatId, message, targetArg = '') {
     try {
@@ -42,6 +43,7 @@ async function settingsCommand(sock, chatId, message, targetArg = '') {
         const autotyping = readJsonSafe(`${dataDir}/autotyping.json`, { enabled: false });
         const pmblocker = readJsonSafe(`${dataDir}/pmblocker.json`, { enabled: false });
         const anticall = readJsonSafe(`${dataDir}/anticall.json`, { enabled: false });
+        const greetings = loadGreetingState();
         const userGroupData = readJsonSafe(`${dataDir}/userGroupData.json`, {
             antilink: {}, antibadword: {}, welcome: {}, goodbye: {}, chatbot: {}, antitag: {}
         });
@@ -57,6 +59,7 @@ async function settingsCommand(sock, chatId, message, targetArg = '') {
         lines.push(`🚫 *PM Blocker:* ${pmblocker.enabled ? 'ON' : 'OFF'}`);
         lines.push(`📵 *Anticall:* ${anticall.enabled ? 'ON' : 'OFF'}`);
         lines.push(`❤️ *Auto Reaction:* ${autoReaction ? 'ON' : 'OFF'}`);
+        lines.push(`🌅 *Morning/Evening Updates:* ${greetings.enabled ? 'ON' : 'OFF'} (${greetings.morning}/${greetings.evening})`);
         
         // Per-group features
         if (isGroup) {

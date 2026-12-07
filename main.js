@@ -292,6 +292,7 @@ const downloadCommand = require('./commands/download');
 const adminStatusCommand = require('./commands/adminstatus');
 const groupStatsCommand = require('./commands/groupstats');
 const eatTimeCommand = require('./commands/eat');
+const { greetingCommand } = require('./commands/greetings');
 
 
 // ==========================================
@@ -608,7 +609,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const adminCommands = ['.add', '.groupvcf', '.savecontacts', '.extract', '.mute', '.unmute', '.link', '.ban', '.unban', '.promote', '.promotemsg', '.promotion', '.promotions', '.antidemote', '.demote', '.kick', '.out', '.antifake', '.tagall', '.tagnotadmin', '.all', '.contacttag', '.tagadmin', '.hidetag', '.antilink', '.antiphoto', '.antisticker', '.antitag', '.antimention', '.setgdesc', '.setgname', '.setgpp', '.kickall'];
         const isAdminCommand = adminCommands.includes(commandToken);
 
-        const ownerCommands = ['.mode', '.autostatus', '.autoviewstatus', '.autolikestatus', '.antidelete', '.cleartmp', '.setpp', '.tostatus', '.togstatus', '.groupstatus', '.clearsession', '.creategroup', '.areact', '.autoreact', '.decrypt', '.autotyping', '.autoread', '.pmblocker', '.update', '.antiban', '.setpayment', '.setprefix', '.hidechannel', '.maintenance', '.ownerstatus', '.systemstatus', '.storage', '.setmenuimage', '.setmenu', '.menumode', '.menustyle', '.menufont', '.advert'];
+        const ownerCommands = ['.mode', '.autostatus', '.autoviewstatus', '.autolikestatus', '.antidelete', '.cleartmp', '.setpp', '.tostatus', '.togstatus', '.groupstatus', '.greeting', '.greetings', '.clearsession', '.creategroup', '.areact', '.autoreact', '.decrypt', '.autotyping', '.autoread', '.pmblocker', '.update', '.antiban', '.setpayment', '.setprefix', '.hidechannel', '.maintenance', '.ownerstatus', '.systemstatus', '.storage', '.setmenuimage', '.setmenu', '.menumode', '.menustyle', '.menufont', '.advert'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
 
         if (isGroup && isAdminCommand) {
@@ -757,6 +758,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
 
             case commandToken === '.groupstatus':
                 await groupStatusCommand(sock, chatId, message, userMessage, { isOwnerOrSudoCheck, isGroup });
+                commandExecuted = true;
+                break;
+
+            case commandToken === '.greeting' || commandToken === '.greetings':
+                await greetingCommand(sock, chatId, message, userMessage, { isOwnerOrSudoCheck, isGroup });
                 commandExecuted = true;
                 break;
 
