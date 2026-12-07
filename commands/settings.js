@@ -12,6 +12,7 @@ function readJsonSafe(path, fallback) {
 const isOwnerOrSudo = require('../lib/isOwner');
 const { resolveGroupTarget, targetHelp } = require('../lib/groupTarget');
 const { loadBotMode } = require('../lib/mode');
+const { DATA_DIR } = require('../lib/runtime');
 
 async function settingsCommand(sock, chatId, message, targetArg = '') {
     try {
@@ -30,7 +31,9 @@ async function settingsCommand(sock, chatId, message, targetArg = '') {
         }
         const targetChatId = target.jid;
         const isGroup = targetChatId.endsWith('@g.us');
-        const dataDir = './data';
+        // Use the same persistent runtime directory as feature commands. On hosted
+        // panels this resolves to AUTH_DIR/data rather than the repository folder.
+        const dataDir = DATA_DIR;
 
         // Read saved JSON files for base features
         const mode = loadBotMode();
