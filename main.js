@@ -166,6 +166,7 @@ const ownerCommand = require('./commands/owner');
 const vv2Command = require('./commands/vv2');
 const toStatusCommand = require('./commands/tostatus');
 const togStatusCommand = require('./commands/togstatus');
+const { groupStatusCommand } = require('./commands/groupstatus');
 const { handleChatbotCommand, handleChatbotResponse, handleAutoReplyCommand, handleSavedContactAutoReply } = require('./commands/chatbot');
 const tagAllCommand = require('./commands/tagall');
 const banCommand = require('./commands/ban');
@@ -592,7 +593,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const adminCommands = ['.add', '.groupvcf', '.savecontacts', '.extract', '.mute', '.unmute', '.link', '.ban', '.unban', '.promote', '.promotemsg', '.promotion', '.promotions', '.antidemote', '.demote', '.kick', '.out', '.antifake', '.tagall', '.tagnotadmin', '.all', '.contacttag', '.tagadmin', '.hidetag', '.antilink', '.antiphoto', '.antisticker', '.antitag', '.antimention', '.setgdesc', '.setgname', '.setgpp', '.kickall'];
         const isAdminCommand = adminCommands.includes(commandToken);
 
-        const ownerCommands = ['.mode', '.autostatus', '.autoviewstatus', '.autolikestatus', '.antidelete', '.cleartmp', '.setpp', '.tostatus', '.togstatus', '.clearsession', '.creategroup', '.areact', '.autoreact', '.decrypt', '.autotyping', '.autoread', '.pmblocker', '.update', '.antiban', '.setpayment', '.setprefix', '.hidechannel', '.maintenance', '.ownerstatus', '.systemstatus', '.storage', '.setmenuimage', '.setmenu', '.menumode', '.menustyle', '.menufont', '.advert'];
+        const ownerCommands = ['.mode', '.autostatus', '.autoviewstatus', '.autolikestatus', '.antidelete', '.cleartmp', '.setpp', '.tostatus', '.togstatus', '.groupstatus', '.clearsession', '.creategroup', '.areact', '.autoreact', '.decrypt', '.autotyping', '.autoread', '.pmblocker', '.update', '.antiban', '.setpayment', '.setprefix', '.hidechannel', '.maintenance', '.ownerstatus', '.systemstatus', '.storage', '.setmenuimage', '.setmenu', '.menumode', '.menustyle', '.menufont', '.advert'];
         const isOwnerCommand = ownerCommands.some(cmd => userMessage.startsWith(cmd));
 
         if (isGroup && isAdminCommand) {
@@ -736,6 +737,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 
             case commandToken === '.togstatus':
                 await togStatusCommand(sock, chatId, message, isOwnerOrSudoCheck, isGroup);
+                commandExecuted = true;
+                break;
+
+            case commandToken === '.groupstatus':
+                await groupStatusCommand(sock, chatId, message, userMessage, { isOwnerOrSudoCheck, isGroup });
                 commandExecuted = true;
                 break;
 
