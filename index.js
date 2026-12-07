@@ -12,6 +12,7 @@
 require('./settings')
 const { Boom } = require('@hapi/boom')
 const fs = require('fs')
+const { execFileSync } = require('child_process')
 const chalk = require('chalk')
 const FileType = require('file-type')
 const path = require('path')
@@ -110,6 +111,26 @@ let lastDisconnectSummary = ''
 let temporaryDisconnectStartedAt = 0
 const pendingRestartNoticePath = path.join(DATA_DIR, '.pending-restart-notice.json')
 let pendingRestartNotice = readJson(pendingRestartNoticePath, {})
+const deploymentNoticePath = path.join(DATA_DIR, '.deployment-notice.json')
+let deploymentNoticeState = readJson(deploymentNoticePath, {})
+function currentDeploymentRevision() {
+    const configured = [process.env.COMMIT_SHA, process.env.GIT_COMMIT, process.env.RENDER_GIT_COMMIT, process.env.HEROKU_SLUG_COMMIT, process.env.RAILWAY_GIT_COMMIT_SHA]
+        .map(value => String(value || '').trim()).find(Boolean)
+    if (configured) return configured.slice(0, 40)
+    try {
+        return String(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: process.cwd(), stdio: ['ignore', 'pipe', 'ignore'] })).trim().slice(0, 40)
+    } catch (_) {
+        return ''
+    }
+}
+const deploymentRevision = currentDeploymentRevision()
+function saveDeploymentNoticeState() {
+    try {
+        atomicWriteJson(deploymentNoticePath, deploymentNoticeState)
+    } catch (error) {
+        console.warn('[lifecycle] Could not persist deployment notice state:', error.message || error)
+    }
+}
 const decryptWarningCache = new Map()
 const signalDecryptFailures = []
 let signalRecoveryScheduled = false
@@ -1042,6 +1063,7 @@ async function startXeonBotInc() {
             void channelAutomation.followChannels(XeonBotInc, jidNormalizedUser(XeonBotInc.user?.id || ''))
                 .catch(error => console.error('[channel-auto] Channel follow setup failed:', error.message || error))
 
+            const wasPreviouslyLinked = hasAnnouncedConnection
             if (!hasAnnouncedConnection) {
                 hasAnnouncedConnection = true
                 try {
@@ -1057,8 +1079,8 @@ async function startXeonBotInc() {
                                 ? 'Local storage'
                                 : 'Storage unavailable';
                     await XeonBotInc.sendMessage(botNumber, {
-                        text: `✅ *LEE TECH BOT CONNECTED*\n\n` +
-                            `┃ Connection: *First connection established*\n` +
+                        text: `✅ *LEE TECH DEVICE LINKED*\n\n` +
+                            `┃ Device: *WhatsApp linked successfully*\n` +
                             `┃ Status: *Online and ready*\n` +
                             `┃ WhatsApp: *${pairedNumberLabel}*\n` +
                             `┃ Time: ${new Date().toLocaleString()}\n` +
@@ -1069,6 +1091,9 @@ async function startXeonBotInc() {
                     });
                     fs.mkdirSync(path.dirname(connectionNoticePath), { recursive: true })
                     fs.writeFileSync(connectionNoticePath, JSON.stringify({ sent: true, sentAt: new Date().toISOString() }))
+                    deploymentNoticeState.lastNotifiedRevision = deploymentRevision
+                    deploymentNoticeState.lastNotifiedAt = new Date().toISOString()
+                    saveDeploymentNoticeState()
                 } catch (error) {
                     console.error('Error sending initial connection message:', error.message)
                 }
@@ -1133,8 +1158,27 @@ async function startXeonBotInc() {
                     })
                     rmSync(pendingRestartNoticePath, { force: true })
                     pendingRestartNotice = {}
+                    deploymentNoticeState.lastNotifiedRevision = deploymentRevision
+                    deploymentNoticeState.lastNotifiedAt = new Date().toISOString()
+                    saveDeploymentNoticeState()
                 } catch (error) {
                     console.error('Error sending post-restart update notice:', error.message || error)
+                }
+            } else if (wasPreviouslyLinked && deploymentRevision && deploymentNoticeState.lastNotifiedRevision !== deploymentRevision) {
+                try {
+                    await XeonBotInc.sendMessage(XeonBotInc.user.id.split(':')[0] + '@s.whatsapp.net', {
+                        text: `✅ *LEE TECH BOT UPDATED*\n\n` +
+                            `┃ Revision: *${deploymentRevision.slice(0, 12)}*\n` +
+                            `┃ Status: *Online and ready*\n` +
+                            `┃ Device link: *Preserved*\n` +
+                            `┃ Time: ${new Date().toLocaleString()}\n\n` +
+                            `The latest deployment is active and the saved WhatsApp session is still connected.`
+                    })
+                    deploymentNoticeState.lastNotifiedRevision = deploymentRevision
+                    deploymentNoticeState.lastNotifiedAt = new Date().toISOString()
+                    saveDeploymentNoticeState()
+                } catch (error) {
+                    console.error('Error sending automatic deployment update notice:', error.message || error)
                 }
             }
 
