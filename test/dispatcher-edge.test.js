@@ -34,9 +34,12 @@ test('tic-tac-toe move route validates positions before dispatch', () => {
 });
 
 test('command failures are recorded and reported instead of swallowed silently', () => {
+    assert.match(source, /async function reportCommandExecutionError\(sock, messageUpdate, error\)/);
+    assert.match(source, /await reportCommandExecutionError\(sock, messageUpdate, error\)/);
     assert.match(source, /healthMetrics\.recordError\(\)/);
     assert.match(source, /I received that command, but could not complete it/);
     assert.match(source, /Could not send command error reply/);
+    assert.match(source, /This function is called from the outermost dispatcher catch/);
 });
 
 test('self-chat messages are not discarded by an outgoing message ID prefix', () => {
