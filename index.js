@@ -339,14 +339,44 @@ let healthHeartbeatTimer = null
 let healthHeartbeatInFlight = false
 let healthHeartbeatAnnounced = false
 function resolveHealthHeartbeatUrl(env = process.env) {
-    const configured = String(env.HEALTHCHECK_URL || '').trim().replace(/\/+$/, '')
-    if (configured) {
-        try { const url = new URL(configured); const pathname = url.pathname === '/' ? '/health' : (url.pathname || '/health'); return url.protocol === 'https:' ? `${url.origin}${pathname}${url.search}` : '' } catch { return '' }
-    }
     const enabled = String(env.HEALTHCHECK_AUTO_PING || '').trim().toLowerCase()
     if (enabled === 'false' || enabled === '0' || enabled === 'off') return ''
-    const appName = String(env.HEROKU_APP_NAME || '').trim()
-    return appName ? `https://${appName}.herokuapp.com/health` : ''
+
+    const toHealthUrl = (value, preservePath = false) => {
+        let raw = String(value || '').trim().replace(/\/+$/, '')
+        if (!raw) return ''
+        if (!/^https?:\/\//i.test(raw)) raw = `https://${raw}`
+        try {
+            const url = new URL(raw)
+            if (url.protocol !== 'https:') return ''
+            const pathname = preservePath && url.pathname !== '/' ? url.pathname : '/health'
+            return `${url.origin}${pathname}${url.search}`
+        } catch {
+            return ''
+        }
+    }
+
+    const explicit = toHealthUrl(env.HEALTHCHECK_URL, true)
+    if (explicit) return explicit
+
+    const publicUrlCandidates = [
+        env.PAIRING_WEB_PUBLIC_URL,
+        env.PUBLIC_URL,
+        env.APP_URL,
+        env.HOST_URL,
+        env.SERVICE_URL,
+        env.RENDER_EXTERNAL_URL,
+        env.LEETEC_PUBLIC_URL,
+        env.LEE_TECH_PUBLIC_URL,
+        env.HEROKU_APP_NAME ? `https://${env.HEROKU_APP_NAME}.herokuapp.com` : '',
+        env.RAILWAY_PUBLIC_DOMAIN,
+        env.KOYEB_PUBLIC_DOMAIN
+    ]
+    for (const candidate of publicUrlCandidates) {
+        const resolved = toHealthUrl(candidate)
+        if (resolved) return resolved
+    }
+    return ''
 }
 async function pingHealthEndpoint(url) {
     if (healthHeartbeatInFlight || !url || typeof fetch !== 'function') return
@@ -368,7 +398,7 @@ function startHealthHeartbeat() {
     if (healthHeartbeatTimer) { clearInterval(healthHeartbeatTimer); healthHeartbeatTimer = null }
     const url = resolveHealthHeartbeatUrl()
     if (!url) return
-    const interval = Math.max(60_000, Math.min(25 * 60 * 1000, Number(process.env.HEALTHCHECK_INTERVAL_MS || 20 * 60 * 1000)))
+    const interval = Math.max(60_000, Math.min(25 * 60 * 1000, Number(process.env.HEALTHCHECK_INTERVAL_MS || 10 * 60 * 1000)))
     setTimeout(() => pingHealthEndpoint(url), 10_000).unref?.()
     healthHeartbeatTimer = setInterval(() => { void pingHealthEndpoint(url) }, interval)
     healthHeartbeatTimer.unref?.()

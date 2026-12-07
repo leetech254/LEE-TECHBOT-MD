@@ -84,7 +84,12 @@ test('Heroku health heartbeat is configurable and uses the public health route',
     const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     assert.match(source, /HEALTHCHECK_AUTO_PING/);
     assert.match(source, /HEALTHCHECK_INTERVAL_MS/);
-    assert.match(source, /https:\/\/\$\{appName\}\.herokuapp\.com\/health/);
+    assert.match(source, /HEROKU_APP_NAME/);
+    assert.match(source, /PAIRING_WEB_PUBLIC_URL/);
+    assert.match(source, /RENDER_EXTERNAL_URL/);
+    assert.match(source, /RAILWAY_PUBLIC_DOMAIN/);
+    assert.match(source, /enabled === 'false'/);
+    assert.match(source, /10 \* 60 \* 1000/);
     assert.match(source, /startHealthHeartbeat\(\)/);
 });
 
