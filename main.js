@@ -1781,9 +1781,34 @@ async function handleMessages(sock, messageUpdate, printLog) {
         }
 
     } catch (error) {
-        console.error('❌ Critical Error in handleMessages:', error.message);
+        healthMetrics.recordError();
+        console.error('❌ Critical Error in handleMessages:', error.stack || error.message || error);
+
+        // A handler failure must not look like a silent dead bot. Send one
+        // concise, quoted reply for command-shaped messages so the user knows
+        // the message arrived and can retry without restarting WhatsApp.
+        const failedMessage = Array.isArray(messageUpdate?.messages) ? messageUpdate.messages[0] : null;
+        const failedChatId = failedMessage?.key?.remoteJid;
+        const failedText = String(
+            failedMessage?.message?.conversation ||
+            failedMessage?.message?.extendedTextMessage?.text ||
+            failedMessage?.message?.imageMessage?.caption ||
+            failedMessage?.message?.videoMessage?.caption ||
+            ''
+        ).trim();
+        const configuredPrefix = global.prefix === 'none' ? '' : (global.prefix || '.');
+        const looksLikeCommand = configuredPrefix === ''
+            ? Boolean(failedText)
+            : failedText.startsWith(configuredPrefix) || /^\/(?:to|tog)status(?:\s|$)/i.test(failedText);
+        if (failedChatId && looksLikeCommand) {
+            await sock.sendMessage(
+                failedChatId,
+                { text: '❌ I received that command, but could not complete it. Please try again in a moment.' },
+                { quoted: failedMessage }
+            ).catch((sendError) => console.error('❌ Could not send command error reply:', sendError.message || sendError));
+        }
     }
-} 
+}
 // ==========================================
 // END OF handleMessages
 // ==========================================

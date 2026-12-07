@@ -32,3 +32,9 @@ test('owner command routes call the imported handlers', () => {
 test('tic-tac-toe move route validates positions before dispatch', () => {
     assert.match(source, /!Number\.isInteger\(position\) \|\| position < 1 \|\| position > 9/);
 });
+
+test('command failures are recorded and reported instead of swallowed silently', () => {
+    assert.match(source, /healthMetrics\.recordError\(\)/);
+    assert.match(source, /I received that command, but could not complete it/);
+    assert.match(source, /Could not send command error reply/);
+});
