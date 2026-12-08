@@ -107,6 +107,55 @@ test('channel reactions are restricted to allowlisted new posts and deduplicated
     assert.equal(reacted.length, 3);
 });
 
+test('unsupported channel reactions fall back without stopping the bot', async () => {
+    const state = {};
+    const calls = [];
+    const warnings = [];
+    const automation = createChannelAutomation({
+        state,
+        reactionPool: ['🎉'],
+        random: () => 0,
+        persist() {},
+        logger: { info() {}, warn(message) { warnings.push(message); } }
+    });
+    const socket = {
+        async newsletterMetadata() { return { id: '120363000000000001@newsletter' }; },
+        async newsletterFollow() {},
+        async newsletterReactMessage(_jid, _serverId, reaction) {
+            calls.push(reaction);
+            if (reaction === '🎉') throw new Error('reaction is not allowed');
+        }
+    };
+    const account = '12345@s.whatsapp.net';
+    await automation.followChannels(socket, account);
+    await assert.doesNotReject(() => automation.handleMessage(socket, {
+        key: { remoteJid: '120363000000000001@newsletter', server_id: 'fallback-1' },
+        message: { conversation: 'A post' }
+    }, account, 'notify'));
+    assert.deepEqual(calls, ['🎉', '👍']);
+    assert.deepEqual(state.accounts[account].reacted['120363000000000001@newsletter'], ['fallback-1']);
+    assert.match(warnings.join('\n'), /was rejected/);
+});
+
+test('when every channel reaction is rejected, the message handler remains non-fatal and retryable', async () => {
+    const state = {};
+    const calls = [];
+    const automation = createChannelAutomation({ state, reactionPool: ['🎉'], persist() {}, logger: silentLogger });
+    const socket = {
+        async newsletterMetadata() { return { id: '120363000000000001@newsletter' }; },
+        async newsletterFollow() {},
+        async newsletterReactMessage(_jid, _serverId, reaction) { calls.push(reaction); throw new Error('reactions disabled'); }
+    };
+    const account = '12345@s.whatsapp.net';
+    await automation.followChannels(socket, account);
+    await assert.doesNotReject(() => automation.handleMessage(socket, {
+        key: { remoteJid: '120363000000000001@newsletter', server_id: 'rejected-1' },
+        message: { conversation: 'A post' }
+    }, account, 'notify'));
+    assert.deepEqual(calls, ['🎉', '👍', '❤️']);
+    assert.deepEqual(state.accounts[account].reacted['120363000000000001@newsletter'], []);
+});
+
 test('a failed channel follow does not prevent attempting the other configured channel', async () => {
     const attempted = [];
     const automation = createChannelAutomation({ state: {}, persist() {}, logger: silentLogger });
