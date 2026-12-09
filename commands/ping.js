@@ -20,9 +20,24 @@ function formatTime(seconds) {
 
 async function pingCommand(sock, chatId, message) {
     try {
-        const start = Date.now();
-        const end = Date.now();
-        const ping = Math.round((end - start) / 2);
+        // Two adjacent local timestamps always produce 0 ms. Measure a
+        // lightweight Baileys transport request instead, without sending a
+        // second visible chat message.
+        let ping = 1;
+        try {
+            if (typeof sock.sendPresenceUpdate === 'function') {
+                const start = process.hrtime.bigint();
+                await sock.sendPresenceUpdate('available', chatId);
+                ping = Math.max(1, Math.round(Number(process.hrtime.bigint() - start) / 1e6));
+            } else if (typeof sock.presenceSubscribe === 'function') {
+                const start = process.hrtime.bigint();
+                await sock.presenceSubscribe(chatId);
+                ping = Math.max(1, Math.round(Number(process.hrtime.bigint() - start) / 1e6));
+            }
+        } catch (probeError) {
+            console.warn('Ping transport probe failed; using local fallback:', probeError.message || probeError);
+        }
+        global.lastCommandLatencyMs = ping;
 
         const uptimeInSeconds = process.uptime();
         const uptimeFormatted = formatTime(uptimeInSeconds);
