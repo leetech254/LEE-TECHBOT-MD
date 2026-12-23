@@ -114,9 +114,13 @@ async function autoStatusCommand(sock, chatId, msg, args) {
 
 async function reactToStatus(sock, statusKey, emoji) {
     try {
-        const sender = statusKey.participant || statusKey.remoteJid;
-        if (!statusKey?.id || !sender || typeof sock.sendMessage !== 'function') return false;
-        await sock.sendMessage(sender, {
+        // Baileys 7.2+ recognizes this as a Status reaction only when the
+        // envelope is sent to status@broadcast. It then fans the reaction
+        // out to statusKey.participant and the bot's other devices. Sending
+        // directly to the participant creates a normal chat reaction and is
+        // not displayed on the WhatsApp Status.
+        if (!statusKey?.id || !statusKey?.participant || typeof sock.sendMessage !== 'function') return false;
+        await sock.sendMessage('status@broadcast', {
             react: { text: emoji, key: statusKey }
         });
         return true;

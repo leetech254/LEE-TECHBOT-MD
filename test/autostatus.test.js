@@ -57,7 +57,7 @@ test('autostatus views and reacts to incoming status updates', () => {
             const key = { id: 'status-1', participant: 'friend@s.whatsapp.net' };
             await handleStatusUpdate(sock, { messages: [{ key }] });
             if (reads.length !== 1 || reads[0][0] !== key) process.exit(2);
-            if (reactions.length !== 1 || reactions[0].chatId !== key.participant) process.exit(3);
+            if (reactions.length !== 1 || reactions[0].chatId !== 'status@broadcast') process.exit(3);
             if (reactions[0].payload.react.key !== key) process.exit(4);
             if (!fs.existsSync(${JSON.stringify(path.join(dataDir, 'autoStatus.json'))})) process.exit(5);
         })().catch((error) => { console.error(error); process.exit(6); });
