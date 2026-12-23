@@ -36,3 +36,37 @@ test('autostatus recreates missing persistent state before handling a command', 
     fs.rmSync(dataDir, { recursive: true, force: true });
     assert.ok(true);
 });
+
+test('autostatus views and reacts to incoming status updates', () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lee-autostatus-live-'));
+    const script = `
+        const fs = require('node:fs');
+        const { autoStatusCommand, handleStatusUpdate } = require(${JSON.stringify(path.join(repo, 'commands', 'autostatus.js'))});
+        (async () => {
+            const reads = [];
+            const reactions = [];
+            const sock = {
+                async readMessages(keys) { reads.push(keys); },
+                async sendMessage(chatId, payload) {
+                    if (payload?.react) reactions.push({ chatId, payload });
+                }
+            };
+            const command = { key: { remoteJid: 'owner@s.whatsapp.net', fromMe: true }, message: { conversation: '.autostatus' } };
+            await autoStatusCommand(sock, 'owner@s.whatsapp.net', command, ['on']);
+            await autoStatusCommand(sock, 'owner@s.whatsapp.net', command, ['react', 'on']);
+            const key = { id: 'status-1', participant: 'friend@s.whatsapp.net' };
+            await handleStatusUpdate(sock, { messages: [{ key }] });
+            if (reads.length !== 1 || reads[0][0] !== key) process.exit(2);
+            if (reactions.length !== 1 || reactions[0].chatId !== key.participant) process.exit(3);
+            if (reactions[0].payload.react.key !== key) process.exit(4);
+            if (!fs.existsSync(${JSON.stringify(path.join(dataDir, 'autoStatus.json'))})) process.exit(5);
+        })().catch((error) => { console.error(error); process.exit(6); });
+    `;
+    execFileSync(process.execPath, ['-e', script], {
+        cwd: repo,
+        env: { ...process.env, DATA_DIR: dataDir },
+        stdio: 'pipe'
+    });
+    fs.rmSync(dataDir, { recursive: true, force: true });
+    assert.ok(true);
+});

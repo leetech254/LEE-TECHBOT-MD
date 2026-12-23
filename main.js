@@ -1408,16 +1408,22 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await clearSessionCommand(sock, chatId, message);
                 commandExecuted = true;
                 break;
-            case userMessage.startsWith('.autoviewstatus'):
-                await autoStatusCommand(sock, chatId, message, userMessage.split(' ').slice(1));
+            case userMessage === '.autoview' || userMessage.startsWith('.autoview ') || userMessage === '.autoviewstatus' || userMessage.startsWith('.autoviewstatus '):
+                await autoStatusCommand(sock, chatId, message, userMessage.trim().split(/\s+/).slice(1));
                 commandExecuted = true;
                 break;
-            case userMessage.startsWith('.autoreact') || userMessage.startsWith('.autolikestatus'):
-                await autoStatusCommand(sock, chatId, message, ['react', userMessage.split(' ')[1] || 'status']);
+            case userMessage === '.autoreact' || userMessage.startsWith('.autoreact ') || userMessage === '.autoreaction' || userMessage.startsWith('.autoreaction ') || userMessage === '.autolikestatus' || userMessage.startsWith('.autolikestatus '):
+                {
+                    const reactionArg = userMessage.trim().split(/\s+/).slice(1);
+                    const normalizedReactionArgs = !reactionArg.length || reactionArg[0].toLowerCase() === 'status'
+                        ? []
+                        : ['react', ...reactionArg];
+                    await autoStatusCommand(sock, chatId, message, normalizedReactionArgs);
+                }
                 commandExecuted = true;
                 break;
-            case userMessage.startsWith('.autostatus'):
-                const autoStatusArgs = userMessage.split(' ').slice(1);
+            case userMessage === '.autostatus' || userMessage.startsWith('.autostatus '):
+                const autoStatusArgs = userMessage.trim().split(/\s+/).slice(1);
                 await autoStatusCommand(sock, chatId, message, autoStatusArgs);
                 commandExecuted = true;
                 break;
@@ -1578,7 +1584,7 @@ async function handleMessages(sock, messageUpdate, printLog) {
                 await handleSsCommand(sock, chatId, message, userMessage.slice(ssCommandLength).trim());
                 commandExecuted = true;
                 break;
-            case userMessage.startsWith('.areact') || userMessage.startsWith('.autoreact') || userMessage.startsWith('.autoreaction'):
+            case userMessage === '.areact' || userMessage.startsWith('.areact '):
                 await handleAreactCommand(sock, chatId, message, isOwnerOrSudoCheck);
                 commandExecuted = true;
                 break;

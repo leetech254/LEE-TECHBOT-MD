@@ -16,7 +16,8 @@ const channelInfo = {
 };
 
 const configPath = path.join(DATA_DIR, 'autoStatus.json');
-const processedStatuses = new Set(); // Prevents duplicate processing in the same session
+const processedStatuses = new Set();
+const processingStatuses = new Set();
 const defaultConfig = Object.freeze({ enabled: false, reactOn: false, emoji: 'random' });
 
 function ensureConfigFile() {
@@ -60,8 +61,11 @@ async function autoStatusCommand(sock, chatId, msg, args) {
         }
 
         let config = readConfig();
+        const normalizedArgs = Array.isArray(args)
+            ? args.map((arg) => String(arg || '').trim()).filter(Boolean)
+            : [];
 
-        if (!args || args.length === 0) {
+        if (normalizedArgs.length === 0 || (normalizedArgs.length === 1 && normalizedArgs[0].toLowerCase() === 'status')) {
             const status = config.enabled ? 'ON ✅' : 'OFF ❌';
             const reactStatus = config.reactOn ? 'ON ✅' : 'OFF ❌';
             const currentEmoji = config.emoji === 'random' ? 'Random 🎲' : config.emoji;
@@ -72,7 +76,7 @@ async function autoStatusCommand(sock, chatId, msg, args) {
             });
         }
 
-        const command = args[0].toLowerCase();
+        const command = normalizedArgs[0].toLowerCase();
         let message = '';
 
         switch (command) {
@@ -85,13 +89,15 @@ async function autoStatusCommand(sock, chatId, msg, args) {
                 message = '❌ *Auto-View Disabled!*';
                 break;
             case 'react':
-                if (!args[1]) return await sock.sendMessage(chatId, { text: '❌ Use: *.autostatus react on/off*', ...channelInfo });
-                config.reactOn = args[1].toLowerCase() === 'on';
+                if (!normalizedArgs[1] || !['on', 'off'].includes(normalizedArgs[1].toLowerCase())) {
+                    return await sock.sendMessage(chatId, { text: '❌ Use: *.autostatus react on/off*', ...channelInfo });
+                }
+                config.reactOn = normalizedArgs[1].toLowerCase() === 'on';
                 message = config.reactOn ? '💫 *Auto-React Enabled!*' : '❌ *Auto-React Disabled!*';
                 break;
             case 'emoji':
-                if (!args[1]) return await sock.sendMessage(chatId, { text: '❌ Provide an emoji or "random"', ...channelInfo });
-                config.emoji = args[1].toLowerCase() === 'random' ? 'random' : args[1];
+                if (!normalizedArgs[1]) return await sock.sendMessage(chatId, { text: '❌ Provide an emoji or "random"', ...channelInfo });
+                config.emoji = normalizedArgs[1].toLowerCase() === 'random' ? 'random' : normalizedArgs[1];
                 message = `🎭 *Emoji Updated to:* ${config.emoji === 'random' ? 'Random 🎲' : config.emoji}`;
                 break;
             default:
@@ -109,11 +115,42 @@ async function autoStatusCommand(sock, chatId, msg, args) {
 async function reactToStatus(sock, statusKey, emoji) {
     try {
         const sender = statusKey.participant || statusKey.remoteJid;
+        if (!statusKey?.id || !sender || typeof sock.sendMessage !== 'function') return false;
         await sock.sendMessage(sender, {
             react: { text: emoji, key: statusKey }
         });
+        return true;
     } catch (err) {
-        // Silent catch to prevent console spamming on expired statuses
+        console.warn('[autostatus] Status reaction failed:', err.message || err);
+        return false;
+    }
+}
+
+function statusMessages(status) {
+    if (Array.isArray(status?.messages)) return status.messages;
+    if (status?.key) return [status];
+    return [];
+}
+
+async function readStatus(sock, key) {
+    if (!key?.id || typeof sock.readMessages !== 'function') return false;
+    try {
+        await sock.readMessages([key]);
+        return true;
+    } catch (error) {
+        const text = String(error?.message || error).toLowerCase();
+        if (text.includes('rate') || text.includes('overlimit') || text.includes('429')) {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            try {
+                await sock.readMessages([key]);
+                return true;
+            } catch (retryError) {
+                console.warn('[autostatus] Status view retry failed:', retryError.message || retryError);
+            }
+        } else {
+            console.warn('[autostatus] Status view failed:', error.message || error);
+        }
+        return false;
     }
 }
 
@@ -123,44 +160,34 @@ async function handleStatusUpdate(sock, status) {
 
         if (!config.enabled && !config.reactOn) return;
 
-        let messages = status.messages || (status.key ? [status] : []);
+        const messages = statusMessages(status);
         const randomEmojis = ['💚', '🔥', '😂', '😍', '👍', '💯', '✨', '🎉', '🙌', '😎', '❤️', '🥰', '🙏'];
 
         for (const msg of messages) {
-            const key = msg.key;
-            if (!key || key.remoteJid !== 'status@broadcast') continue;
-            
-            // Avoid re-processing the same message ID
-            if (processedStatuses.has(key.id)) continue;
-            processedStatuses.add(key.id);
-
-            // Small delay to appear more "human" and let media load
-            await new Promise(r => setTimeout(r, 2000));
-
-            // Auto View
-            if (config.enabled) {
-                try {
-                    await sock.readMessages([key]);
-                } catch (e) {
-                    if (e.message.includes('rate-overlimit')) await new Promise(r => setTimeout(r, 5000));
+            const key = msg?.key;
+            // `messages.upsert` includes remoteJid, while some Baileys status
+            // events provide the same status key without it. This handler is
+            // only called from status event listeners, so do not discard the
+            // latter shape.
+            if (!key || (key.remoteJid && key.remoteJid !== 'status@broadcast')) continue;
+            const statusId = String(key.id || '');
+            if (!statusId || processedStatuses.has(statusId) || processingStatuses.has(statusId)) continue;
+            processingStatuses.add(statusId);
+            try {
+                if (config.enabled) await readStatus(sock, key);
+                if (config.reactOn) {
+                    const emoji = config.emoji === 'random'
+                        ? randomEmojis[Math.floor(Math.random() * randomEmojis.length)]
+                        : String(config.emoji || '👍');
+                    await reactToStatus(sock, key, emoji);
                 }
-            }
-
-            // Auto React
-            if (config.reactOn) {
-                const emoji = config.emoji === 'random' 
-                    ? randomEmojis[Math.floor(Math.random() * randomEmojis.length)] 
-                    : config.emoji;
-                await reactToStatus(sock, key, emoji);
-            }
-
-            // Spacing out requests to avoid banning
-            await new Promise(r => setTimeout(r, 1000));
-            
-            // Keep memory clean (limit Set size)
-            if (processedStatuses.size > 100) {
-                const firstItem = processedStatuses.values().next().value;
-                processedStatuses.delete(firstItem);
+                processedStatuses.add(statusId);
+                while (processedStatuses.size > 100) {
+                    const firstItem = processedStatuses.values().next().value;
+                    processedStatuses.delete(firstItem);
+                }
+            } finally {
+                processingStatuses.delete(statusId);
             }
         }
     } catch (error) {

@@ -279,7 +279,7 @@ async function menuCompatCommand(sock, chatId, message, input, context = {}) {
     const local = await handleSimpleLocal(sock, chatId, message, command, args, context);
     if (local) return true;
 
-    if (command === 'autoviewstatus') {
+    if (command === 'autoview' || command === 'autoviewstatus') {
         await autoStatusCommand(sock, chatId, message, args);
         return true;
     }
@@ -460,8 +460,11 @@ async function menuCompatCommand(sock, chatId, message, input, context = {}) {
         await groupVcfCommand(sock, chatId, message, Boolean(context.isGroup), Boolean(context.isSenderAdmin), Boolean(context.isOwnerOrSudoCheck));
         return true;
     }
-    if (command === 'autoreact' || command === 'autolikestatus') {
-        await autoStatusCommand(sock, chatId, message, ['react', args[0] || 'status']);
+    if (command === 'autoreact' || command === 'autolikestatus' || command === 'autoreaction') {
+        const reactionArgs = !args.length || args[0].toLowerCase() === 'status'
+            ? []
+            : ['react', ...args];
+        await autoStatusCommand(sock, chatId, message, reactionArgs);
         return true;
     }
     if (ANIME_ALIASES[command]) {
