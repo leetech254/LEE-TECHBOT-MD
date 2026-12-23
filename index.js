@@ -865,17 +865,22 @@ async function startXeonBotInc() {
                 }
             }
             for (const mek of messages) {
-                if (!mek?.message) continue
+                if (!mek) continue
                 if (String(mek.key?.remoteJid || '').endsWith('@newsletter')) continue
+                // Status notifications can arrive as key-only messages in
+                // Baileys. They must be routed before the normal message
+                // payload guard, otherwise auto-view/auto-react never sees
+                // them.
+                if (mek.key?.remoteJid === 'status@broadcast') {
+                    await handleStatus(XeonBotInc, { ...chatUpdate, messages: [mek] })
+                    continue
+                }
+                if (!mek.message) continue
                 const protocol = mek.message.protocolMessage
                 if (protocol?.type === 0 && protocol.key?.id) {
                     rememberDeletedMessage(protocol.key.remoteJid || mek.key?.remoteJid, protocol.key.id)
                 }
                 mek.message = (Object.keys(mek.message)[0] === 'ephemeralMessage') ? mek.message.ephemeralMessage.message : mek.message
-                if (mek.key && mek.key.remoteJid === 'status@broadcast') {
-                    await handleStatus(XeonBotInc, { ...chatUpdate, messages: [mek] })
-                    continue
-                }
                 // Private/public/group/DM access is enforced by main.js through
                 // the persisted mode and linked owner/sudo identity. Do not
                 // filter by message-ID prefix here: BAE5 IDs are valid for
@@ -1418,14 +1423,6 @@ async function startXeonBotInc() {
 
     XeonBotInc.ev.on('group-participants.update', (update) => {
         void runSafely('group-participants.update', () => handleGroupParticipantUpdate(XeonBotInc, update));
-    });
-
-    XeonBotInc.ev.on('messages.upsert', (m) => {
-        void runSafely('status.messages.upsert', async () => {
-            if (m?.messages?.[0]?.key?.remoteJid === 'status@broadcast') {
-                await handleStatus(XeonBotInc, m);
-            }
-        });
     });
 
     XeonBotInc.ev.on('status.update', (status) => {
