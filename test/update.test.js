@@ -25,9 +25,9 @@ test('updater exposes safe helper APIs', () => {
 test('update restart aborts safely when the session backup barrier fails', async () => {
     const previousBarrier = global.__flushDurableAuthBeforeRestart;
     const previousRestarting = global.__updateRestarting;
-    global.__flushDurableAuthBeforeRestart = async () => { throw new Error('Bucketeer unavailable'); };
+    global.__flushDurableAuthBeforeRestart = async () => { throw new Error('PostgreSQL unavailable'); };
     try {
-        await assert.rejects(updater.restartProcess(), /Bucketeer unavailable/);
+        await assert.rejects(updater.restartProcess(), /PostgreSQL unavailable/);
         assert.equal(global.__updateRestarting, false);
     } finally {
         if (previousBarrier) global.__flushDurableAuthBeforeRestart = previousBarrier;
@@ -91,7 +91,7 @@ test('project-local npm cache files do not block updates but npm configuration f
 });
 
 test('update safety accepts files already equal to target main but rejects divergent local-only files', async () => {
-    assert.equal(await updater.matchesGitRevision('commands/update.js', 'HEAD'), true);
+    assert.equal(await updater.matchesGitRevision('lib/storagePaths.js', 'HEAD'), true);
     const localOnlyName = `.updater-test-${process.pid}-${Date.now()}.txt`;
     const localOnlyPath = path.join(process.cwd(), localOnlyName);
     fs.writeFileSync(localOnlyPath, 'local-only content');

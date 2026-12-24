@@ -278,10 +278,10 @@ let durableAuthStore
 let durableAuthStoreConfigError = null
 try {
     durableAuthStore = createDurableAuthStore({ authDir })
-    if (durableAuthStore.enabled) console.log('[auth-store] S3-compatible durable session storage enabled.')
+    if (durableAuthStore.enabled) console.log('[auth-store] PostgreSQL durable session storage enabled.')
     else if (durableAuthStore.status?.().localPersistent) console.log('[auth-store] Panel-local persistent session storage detected.')
     else if (process.env.DYNO || process.env.HEROKU_APP_NAME || process.env.PORT || process.env.P_SERVER_UUID || process.env.PTERODACTYL_SERVER_UUID) {
-        console.warn('[auth-store] No writable persistent auth storage detected. Configure a panel volume or AUTH_STORE=s3 before pairing.')
+        console.warn('[auth-store] No writable persistent auth storage detected. Configure a panel volume or AUTH_STORE=postgres with DATABASE_URL before pairing.')
     }
 } catch (error) {
     console.error(`[auth-store] Configuration error: ${error.message || error}`)
@@ -674,7 +674,7 @@ async function startXeonBotInc() {
     socketStartInFlight = true
     try {
         // Heroku terminates web dynos that have not bound $PORT within its
-        // boot window. S3/Bucketeer verification and session restoration can
+        // boot window. PostgreSQL verification and session restoration can
         // legitimately take longer than that window, so expose the pairing
         // endpoint before doing any remote auth-store work. The endpoint only
         // reports startup state; WhatsApp is still blocked until durable auth
@@ -1077,7 +1077,7 @@ async function startXeonBotInc() {
                     const pairedNumber = pairedPhoneFromJid(XeonBotInc.user?.id || '') || hostPairingRuntime.phone || '';
                     const pairedNumberLabel = pairedNumber ? `+${pairedNumber}` : 'available on host pairing page';
                     const sessionLabel = authStatus.enabled
-                        ? 'S3 backup enabled'
+                        ? 'PostgreSQL backup enabled'
                         : authStatus.localPersistent
                             ? 'Panel local storage'
                             : authStatus.localWritable

@@ -293,7 +293,7 @@ async function updateViaZip(zipOverride) {
 async function restartProcess(sock) {
     global.__updateRestarting = true;
     // Credential updates are debounced. Never replace the process until the
-    // local write queue and the durable S3/Bucketeer snapshot have completed.
+    // local write queue and the durable PostgreSQL snapshot have completed.
     // If the remote backup fails, abort the restart so an ephemeral host does
     // not discard the only current copy of the WhatsApp session.
     if (typeof global.__flushDurableAuthBeforeRestart === 'function') {
@@ -343,7 +343,7 @@ async function updateCommand(sock, chatId, message, zipOverride) {
     updateInFlight = true;
     try {
         const storage = global.durableAuthStore?.status?.() || {};
-        const storageLabel = storage.enabled ? 'S3 backup' : storage.localPersistent ? 'panel local storage' : storage.localWritable ? 'local storage' : 'storage unavailable';
+        const storageLabel = storage.enabled ? 'PostgreSQL backup' : storage.localPersistent ? 'panel local storage' : storage.localWritable ? 'local storage' : 'storage unavailable';
         await sock.sendMessage(chatId, { text: `🔄 *Update started*\nChecking the latest Lee Tech revision…\nSession storage: *${storageLabel}*` }, { quoted: message });
         let result;
         if (await hasGitRepo()) {

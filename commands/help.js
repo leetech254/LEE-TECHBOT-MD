@@ -125,9 +125,9 @@ function liveMenuState(context = {}) {
     const groupState = (name) => Boolean(userGroupData[name]?.[chatId]);
     const health = global.botHealth?.snapshot?.() || {};
     const durableStatus = global.durableAuthStore?.status?.();
-    const durableEnabled = durableStatus ? Boolean(durableStatus.enabled) : (String(process.env.AUTH_STORE || '').toLowerCase() === 's3' || process.env.BUCKETEER_BUCKET_NAME);
+    const durableEnabled = durableStatus ? Boolean(durableStatus.enabled) : (String(process.env.AUTH_STORE || '').toLowerCase() === 'postgres' || process.env.DATABASE_URL || process.env.POSTGRES_URL);
     const sessionLabel = durableEnabled
-        ? (durableStatus?.retrying ? 'S3 backup retrying' : durableStatus?.lastSyncAt ? 'S3 backup saved' : 'S3 backup enabled')
+        ? (durableStatus?.retrying ? 'PostgreSQL backup retrying' : durableStatus?.lastSyncAt ? 'PostgreSQL backup saved' : 'PostgreSQL backup enabled')
         : durableStatus?.localPersistent
             ? 'Panel local storage saved'
             : durableStatus?.localWritable

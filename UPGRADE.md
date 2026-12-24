@@ -121,27 +121,22 @@ Inbound WhatsApp message IDs are now deduplicated for 24 hours by default. This 
 
 ## Heroku durable session storage
 
-Heroku dyno filesystems are ephemeral. The bot now supports an optional S3-compatible auth store so Baileys credentials are restored before startup and synchronized after credential updates. This is required if a Heroku dyno replacement must reconnect without pairing again. The included `app.json` provisions the Bucketeer S3 add-on automatically and the bot recognizes Bucketeer’s `BUCKETEER_*` variables without manual mapping. At startup it verifies bucket access, restores the latest generation, and completes the initial backup before opening WhatsApp; invalid credentials or permissions fail closed instead of allowing an unprotected pairing. `OWNER_NUMBER` is optional for one-click deployment; when omitted, the active linked WhatsApp account is used for owner identity, while setting the number provides an explicit fallback. Bucketeer is a paid Heroku add-on; use the manual variables below if you prefer your own AWS S3, R2, B2, or MinIO account.
+Heroku dyno filesystems are ephemeral. The included `app.json` provisions the Heroku PostgreSQL `essential-0` add-on and sets `AUTH_STORE=postgres`, so Baileys credentials are restored before startup and synchronized after credential updates. This is required if a Heroku dyno replacement must reconnect without pairing again. At startup the app verifies database access, restores the latest generation, and completes the initial backup before opening WhatsApp; database permission or connectivity failures fail closed instead of allowing an unprotected pairing. `OWNER_NUMBER` is optional for one-click deployment; when omitted, the active linked WhatsApp account is used for owner identity, while setting the number provides an explicit fallback.
 
-Create a private bucket in AWS S3, Cloudflare R2, Backblaze B2, or another S3-compatible provider. Set these Heroku Config Vars (never commit them):
+For an existing Heroku app, attach a Heroku Postgres database and set these Config Vars (never commit the database URL):
 
 ```env
-AUTH_STORE=s3
+AUTH_STORE=postgres
 AUTH_DIR=/tmp/lee-techbot-auth
-S3_BUCKET=your-private-bucket
-S3_REGION=us-east-1
-S3_PREFIX=lee-techbot/production/auth
-S3_ACCESS_KEY_ID=your-access-key
-S3_SECRET_ACCESS_KEY=your-secret-key
-# Required for R2, B2, MinIO, or another non-AWS endpoint:
-S3_ENDPOINT=https://your-s3-compatible-endpoint
-S3_FORCE_PATH_STYLE=false
+DATABASE_URL=postgres://injected-by-heroku
+AUTH_STORE_KEY=leetechbot/production/auth
 AUTH_STORE_DEBOUNCE_MS=2000
+AUTH_STORE_RETRIES=5
 AUTH_STORE_RETRY_DELAY_MS=30000
 ```
 
-For AWS S3, leave `S3_ENDPOINT` empty. For Cloudflare R2, use the account endpoint and set `S3_REGION=auto`. Grant the access key only `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject` on the chosen bucket/prefix. Keep exactly one `web` dyno using a given WhatsApp auth store; multiple bot processes sharing one session can cause WhatsApp stream conflicts.
+Keep exactly one `web` dyno using a given `AUTH_STORE_KEY`; multiple bot processes sharing one WhatsApp session can cause WhatsApp stream conflicts. Heroku injects and rotates `DATABASE_URL` when required by the add-on, so do not hard-code a provider password in the repository.
 
-On boot the app restores the latest version referenced by `current.json`, then Baileys opens from that restored directory. Credential updates are written locally first and uploaded as an immutable generation; the pointer is published last so a dyno restart never reads a half-uploaded generation. Temporary storage failures are handled without stopping the connected bot and trigger automatic background retries; `AUTH_STORE_RETRY_DELAY_MS` controls the default 30-second retry delay. An explicit WhatsApp logout clears the remote pointer and requires a new pairing. Old generations may remain for manual recovery and can be lifecycle-expired in the bucket.
+On boot the app restores the latest generation referenced by the PostgreSQL current pointer, then Baileys opens from that restored directory. Credential updates are written locally first and stored as an immutable JSONB snapshot in a transaction; the pointer is published last so a dyno restart never reads a half-written generation. Temporary database failures are handled without stopping the connected bot and trigger automatic background retries; `AUTH_STORE_RETRY_DELAY_MS` controls the default 30-second retry delay. An explicit WhatsApp logout clears the database pointer and snapshots and requires a new pairing. Only the current generation is retained for each `AUTH_STORE_KEY`.
 
-After the first successful connection, the bot sends a safe online notice showing the version and whether durable backup is enabled. After a temporary WhatsApp disconnect, it sends a reconnected notice showing that the session was preserved and whether the latest backup is available. These notices never include bucket names, access keys, secrets, or session contents.
+After the first successful connection, the bot sends a safe online notice showing the version and whether durable backup is enabled. After a temporary WhatsApp disconnect, it sends a reconnected notice showing that the session was preserved and whether the latest backup is available. These notices never include database URLs, passwords, secrets, or session contents.

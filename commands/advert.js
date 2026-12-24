@@ -9,7 +9,7 @@ const { resolveGroupTarget, fetchParticipatingGroups, normalizeGroupJid } = requ
 const outboundQueue = require('../lib/outboundQueue')
 
 // Keep schedules beside the auth files. The existing durable auth store then
-// includes them in the immutable S3/Bucketeer session generations.
+// includes them in the immutable PostgreSQL session generations.
 const SETTINGS_PATH = path.join(resolveAuthDir(process.env), 'advertisements.json')
 const MIN_INTERVAL_MS = 10 * 60 * 1000
 const MAX_INTERVAL_MS = 30 * 24 * 60 * 60 * 1000

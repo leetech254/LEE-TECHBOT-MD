@@ -1,6 +1,6 @@
 {
   "name": "lee-techbot-md",
-  "description": "LEE TECH WhatsApp automation bot with durable Heroku session storage",
+  "description": "LEE TECH WhatsApp automation bot with durable PostgreSQL session storage",
   "repository": "https://github.com/leetech254/LEE-TECHBOT-MD",
   "logo": "https://raw.githubusercontent.com/leetech254/LEE-TECHBOT-MD/main/assets/bot_image.jpg",
   "success_url": "/pairing",
@@ -13,8 +13,8 @@
   ],
   "addons": [
     {
-      "plan": "bucketeer:hobbyist",
-      "as": "BUCKETEER"
+      "plan": "heroku-postgresql:essential-0",
+      "as": "HEROKU_POSTGRESQL"
     }
   ],
   "env": {
@@ -44,39 +44,15 @@
     },
     "AUTH_DIR": {
       "value": "/tmp/lee-techbot-auth",
-      "description": "Ephemeral local cache; the durable S3-compatible store is the source of truth on Heroku."
+      "description": "Ephemeral local cache; PostgreSQL is the durable source of truth on Heroku."
     },
     "AUTH_STORE": {
-      "value": "s3",
-      "description": "Enable durable S3-compatible WhatsApp auth storage."
+      "value": "postgres",
+      "description": "Store versioned WhatsApp auth snapshots in PostgreSQL."
     },
-    "S3_BUCKET": {
-      "description": "Private bucket used to persist the WhatsApp auth session across dyno replacement.",
+    "DATABASE_URL": {
+      "description": "Injected automatically by the Heroku PostgreSQL add-on.",
       "required": false
-    },
-    "S3_REGION": {
-      "value": "us-east-1",
-      "description": "S3 region; use auto for Cloudflare R2."
-    },
-    "S3_PREFIX": {
-      "value": "lee-techbot/production/auth",
-      "description": "Private object prefix for this bot's session. Use a unique prefix per bot."
-    },
-    "S3_ENDPOINT": {
-      "description": "Optional S3-compatible endpoint. Leave empty for AWS S3; set the R2/B2/MinIO endpoint when applicable.",
-      "required": false
-    },
-    "S3_ACCESS_KEY_ID": {
-      "description": "Restricted S3-compatible access key with access only to the chosen auth prefix.",
-      "required": false
-    },
-    "S3_SECRET_ACCESS_KEY": {
-      "description": "Restricted S3-compatible secret key. Never commit or share this value.",
-      "required": false
-    },
-    "S3_FORCE_PATH_STYLE": {
-      "value": "false",
-      "description": "Set true only when the S3-compatible provider requires path-style requests."
     },
     "AUTH_STORE_DEBOUNCE_MS": {
       "value": "2000",

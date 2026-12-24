@@ -83,7 +83,7 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 
 - **Docker / VPS:** persist `AUTH_DIR` as a volume.
 - **HostKB:** attach persistent storage at `/app/auth`; see [`HOSTKB.md`](HOSTKB.md).
-- **Heroku / ephemeral hosts:** configure durable S3-compatible auth storage before pairing.
+- **Heroku / ephemeral hosts:** attach PostgreSQL and configure durable database auth storage before pairing.
 
 ### Deployment options
 
@@ -100,7 +100,7 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 
 </div>
 
-For free or panel hosting, keep `AUTH_DIR` on persistent storage. Heroku and other ephemeral hosts need durable S3-compatible auth storage before pairing.
+For free or panel hosting, keep `AUTH_DIR` on persistent storage. Heroku and other ephemeral hosts should use PostgreSQL so a dyno replacement does not require pairing again.
 
 ## Useful commands
 

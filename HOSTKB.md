@@ -70,6 +70,6 @@ The JSON response includes `sessionStorage.mode`, `sessionStorage.healthy`, `ses
 - **Health check fails:** confirm the HostKB app is configured as a web application and that the container is allowed to receive the injected `PORT`. Do not start a second process with another command.
 - **Pairing page is unavailable:** open the application domain, not the HostKB dashboard URL, and append `/pairing`.
 - **The `/health` response only proves that the process is alive:** local session durability depends on HostKB retaining the `/app/auth` volume across replacement.
-- **The bot repeatedly reconnects:** confirm that only one running instance uses the same S3 prefix and that outbound HTTPS/WebSocket traffic is allowed.
+- **The bot repeatedly reconnects:** confirm that only one running instance uses the same auth store key and that outbound HTTPS/WebSocket traffic is allowed.
 
 HostKB’s current Node.js guide documents Git-based deployment, Dockerfile/Railpack builds, provider-assigned `PORT`, HTTPS, and real-time logs: <https://hostkb.com/docs/deploy-nodejs>.
