@@ -1,7 +1,14 @@
-# LEE TECHBOT
-
 <div align="center">
-  <img src="https://raw.githubusercontent.com/networkserver06-commits/LEE-TECHBOT-MD/main/assets/bot_image.jpg" alt="LEE TECHBOT" height="280">
+  <h1>LEE TECHBOT</h1>
+  <a href="https://git.io/typing-svg">
+    <img src="https://readme-typing-svg.demolab.com?font=Rockwell&size=34&pause=1000&color=33ff00&center=true&width=700&height=60&lines=Multi+Device+WhatsApp+Bot;Powerful+%7C+Fast+%7C+Reliable;Built+by+LEE+TECH" alt="LEE TECHBOT">
+  </a>
+  <br>
+  <img src="https://raw.githubusercontent.com/networkserver06-commits/LEE-TECHBOT-MD/main/assets/bot_image.jpg" alt="LEE TECHBOT" width="520">
+  <br><br>
+  <a href="https://github.com/leetech254/LEE-TECHBOT-MD/fork"><img src="https://img.shields.io/badge/Fork%20Repository-24292e?style=for-the-badge&logo=github&logoColor=white" alt="Fork repository"></a>
+  <a href="https://github.com/leetech254/LEE-TECHBOT-MD/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download%20ZIP-2ea043?style=for-the-badge&logo=github&logoColor=white" alt="Download ZIP"></a>
+  <a href="https://heroku.com/deploy?template=https://github.com/leetech254/LEE-TECHBOT-MD"><img src="https://www.herokucdn.com/deploy/button.svg" alt="Deploy to Heroku"></a>
 </div>
 
 A multi-device WhatsApp bot built with Baileys. It includes moderation, media downloads, image creation, AI tools, games, status tools, and owner controls.
@@ -78,10 +85,16 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 - **HostKB:** attach persistent storage at `/app/auth`; see [`HOSTKB.md`](HOSTKB.md).
 - **Heroku / ephemeral hosts:** configure durable S3-compatible auth storage before pairing.
 
-### Recommended providers
+### Free deployment hosts
 
-- [Katabump](https://rl.katabump.fr/2db624)
-- [Bot Hosting](https://bot-hosting.net/?aff=leetech254) — referral link
+<div align="center">
+
+| Provider | Deploy / join |
+|---|---|
+| **Katabump** | <a href="https://rl.katabump.fr/2db624"><img src="https://img.shields.io/badge/Deploy%20on%20Katabump-5b21b6?style=for-the-badge&logo=server&logoColor=white" alt="Deploy on Katabump"></a> |
+| **Bot Hosting** | <a href="https://bot-hosting.net/?aff=leetech254"><img src="https://img.shields.io/badge/Bot%20Hosting-111827?style=for-the-badge&logo=server&logoColor=white" alt="Bot Hosting referral link"></a> |
+
+</div>
 
 ## Useful commands
 
