@@ -184,3 +184,11 @@ test('clear removes the current pointer and all snapshots for the bot', async ()
   assert.equal(client.snapshots.size, 0)
   cleanup(authDir)
 })
+
+test('close safely stops pending timers during shutdown', async () => {
+  const authDir = tempAuth()
+  const store = createDurableAuthStore({ authDir, client: fakePostgres(), env: env({ AUTH_STORE_DEBOUNCE_MS: '60000' }) })
+  store.scheduleSync()
+  await assert.doesNotReject(store.close())
+  cleanup(authDir)
+})

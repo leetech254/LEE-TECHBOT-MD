@@ -316,6 +316,7 @@ async function gracefulShutdown(signal) {
     } catch (error) {
         console.error(`[shutdown] ${signal}: durable auth flush failed: ${error.message || error}`)
     } finally {
+        try { await durableAuthStore.close?.() } catch (error) { console.warn(`[shutdown] PostgreSQL pool close failed: ${error.message || error}`) }
         try { authProcessLock?.release?.() } catch (_) {}
         process.exit(0)
     }

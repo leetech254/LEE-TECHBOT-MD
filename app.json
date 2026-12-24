@@ -54,9 +54,21 @@
       "description": "Injected automatically by the Heroku PostgreSQL add-on.",
       "required": false
     },
+    "AUTH_STORE_KEY": {
+      "value": "leetechbot/production/auth",
+      "description": "Unique PostgreSQL auth namespace; use a different key for each bot session."
+    },
     "AUTH_STORE_DEBOUNCE_MS": {
       "value": "2000",
       "description": "Delay before coalesced auth updates are uploaded."
+    },
+    "AUTH_STORE_RETRIES": {
+      "value": "5",
+      "description": "Maximum attempts for a PostgreSQL auth operation."
+    },
+    "AUTH_STORE_RETRY_DELAY_MS": {
+      "value": "30000",
+      "description": "Delay before retrying a failed background auth snapshot."
     },
     "OWNER_NUMBER": {
       "description": "Owner WhatsApp number in international digits-only format, for example 254712345678.",
