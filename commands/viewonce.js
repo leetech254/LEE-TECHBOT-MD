@@ -63,6 +63,26 @@ function extractViewOnceMedia(message) {
 async function downloadMedia(media, fullMessage, sock) {
   if (!media?.message || !media.type) throw new Error('View-once media is unavailable.')
   let primaryError
+  let downloadTarget = fullMessage
+  let downloadMediaInfo = media
+  const hasMediaLocator = value => Boolean(value?.url || value?.directPath)
+  if (!hasMediaLocator(media.message) && fullMessage?.key && typeof sock?.updateMediaMessage === 'function' && media.message.mediaKey) {
+    try {
+      const refreshedMessage = await sock.updateMediaMessage(fullMessage)
+      const refreshedMedia = extractViewOnceMedia(refreshedMessage)
+      const refreshedContent = unwrapMessage(refreshedMessage?.message)
+      const refreshedPayload = refreshedContent?.[`${media.type}Message`]
+      if (refreshedMessage?.message && refreshedMedia) {
+        downloadTarget = refreshedMessage
+        downloadMediaInfo = refreshedMedia
+      } else if (refreshedMessage?.message && refreshedPayload) {
+        downloadTarget = refreshedMessage
+        downloadMediaInfo = { type: media.type, message: refreshedPayload }
+      }
+    } catch (error) {
+      primaryError = error
+    }
+  }
   const downloadContext = {
     logger: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} },
     reuploadRequest: async msg => {
@@ -71,10 +91,10 @@ async function downloadMedia(media, fullMessage, sock) {
     }
   }
   const socketDownloader = typeof sock?.downloadMediaMessage === 'function' ? sock.downloadMediaMessage.bind(sock) : null
-  if (fullMessage?.key && fullMessage?.message && (socketDownloader || typeof downloadMediaMessage === 'function')) {
+  if (downloadTarget?.key && downloadTarget?.message && (socketDownloader || typeof downloadMediaMessage === 'function')) {
     try {
       const downloader = socketDownloader || downloadMediaMessage
-      const buffer = await downloader(fullMessage, 'buffer', {}, downloadContext)
+      const buffer = await downloader(downloadTarget, 'buffer', {}, downloadContext)
       if (buffer?.length) return Buffer.from(buffer)
     } catch (error) {
       primaryError = error
@@ -85,7 +105,7 @@ async function downloadMedia(media, fullMessage, sock) {
     const contentDownloader = typeof sock?.downloadContentFromMessage === 'function'
       ? sock.downloadContentFromMessage.bind(sock)
       : downloadContentFromMessage
-    const stream = await contentDownloader(media.message, media.type)
+    const stream = await contentDownloader(downloadMediaInfo.message, downloadMediaInfo.type)
     const chunks = []
     for await (const chunk of stream) chunks.push(Buffer.from(chunk))
     const buffer = Buffer.concat(chunks)

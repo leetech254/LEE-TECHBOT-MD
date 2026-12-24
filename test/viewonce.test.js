@@ -82,3 +82,22 @@ test('uses the live socket media downloader before standalone fallbacks', async 
   assert.equal(calls, 1)
   assert.equal(buffer.toString(), 'socket-media')
 })
+
+test('refreshes view-once media before downloading when the quoted payload has no locator', async () => {
+  const mediaKey = Buffer.from('media-key')
+  const media = { type: 'image', message: { mediaKey, mimetype: 'image/jpeg' } }
+  const fullMessage = { key: { remoteJid: 'chat@g.us', id: 'quoted-id' }, message: { imageMessage: media.message } }
+  let refreshed = false
+  const buffer = await downloadMedia(media, fullMessage, {
+    updateMediaMessage: async message => {
+      refreshed = true
+      return { ...message, message: { imageMessage: { ...message.message.imageMessage, url: 'https://example.test/refreshed' } } }
+    },
+    downloadMediaMessage: async message => {
+      assert.equal(message.message.imageMessage.url, 'https://example.test/refreshed')
+      return Buffer.from('refreshed-media')
+    }
+  })
+  assert.equal(refreshed, true)
+  assert.equal(buffer.toString(), 'refreshed-media')
+})
