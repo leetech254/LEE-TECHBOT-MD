@@ -5,6 +5,7 @@ const assert = require('node:assert/strict')
 const {
   getQuotedViewOnceMessage,
   extractViewOnceMedia,
+  downloadMedia,
   mediaPayload,
   errorText
 } = require('../commands/viewonce')
@@ -64,4 +65,20 @@ test('builds a WhatsApp-compatible audio payload and friendly expiry feedback', 
   assert.equal(payload.mimetype, 'audio/ogg')
   assert.equal(payload.ptt, true)
   assert.match(errorText(new Error('download URL has expired')), /no longer available/i)
+})
+
+test('uses the live socket media downloader before standalone fallbacks', async () => {
+  const media = { type: 'image', message: { url: 'https://example.test/media', mimetype: 'image/jpeg' } }
+  const fullMessage = { key: { remoteJid: 'chat@g.us', id: 'quoted-id' }, message: { imageMessage: media.message } }
+  let calls = 0
+  const buffer = await downloadMedia(media, fullMessage, {
+    downloadMediaMessage: async (message, type) => {
+      calls += 1
+      assert.equal(message, fullMessage)
+      assert.equal(type, 'buffer')
+      return Buffer.from('socket-media')
+    }
+  })
+  assert.equal(calls, 1)
+  assert.equal(buffer.toString(), 'socket-media')
 })
