@@ -43,8 +43,8 @@ test('host login menu maps bundle, direct code, and deployed pairing website cho
     assert.equal(resolveHostMenuChoice('4'), null);
 });
 
-test('pairing website starts automatically by default, with explicit always and manual modes', () => {
-    assert.equal(resolvePairingWebStartupMode(undefined), 'auto');
+test('pairing website requires explicit opt-in by default', () => {
+    assert.equal(resolvePairingWebStartupMode(undefined), 'manual');
     assert.equal(resolvePairingWebStartupMode('auto'), 'auto');
     assert.equal(resolvePairingWebStartupMode('true'), 'always');
     assert.equal(resolvePairingWebStartupMode('false'), 'manual');
@@ -93,9 +93,10 @@ test('Heroku health heartbeat is configurable and uses the public health route',
     assert.match(source, /startHealthHeartbeat\(\)/);
 });
 
-test('automatic web pairing is limited to a new session without explicit terminal choices', () => {
+test('automatic web pairing is opt-in and remains limited to a new session', () => {
     const defaults = { startupMode: 'auto', registered: false, hasSessionBundle: false, hasTerminalPairing: false, promptEnabled: false };
     assert.equal(shouldAutoStartPairingWeb(defaults), true);
+    assert.equal(shouldAutoStartPairingWeb({ ...defaults, startupMode: 'manual' }), false);
     assert.equal(shouldAutoStartPairingWeb({ ...defaults, registered: true }), false);
     assert.equal(shouldAutoStartPairingWeb({ ...defaults, hasSessionBundle: true }), false);
     assert.equal(shouldAutoStartPairingWeb({ ...defaults, hasTerminalPairing: true }), false);

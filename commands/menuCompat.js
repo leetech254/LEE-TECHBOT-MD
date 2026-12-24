@@ -9,6 +9,8 @@ const cheerio = require('cheerio');
 const aiCommand = require('./ai');
 const animeCommand = require('./anime').animeCommand;
 const downloadCommand = require('./download');
+const songCommand = require('./song');
+const spotifyCommand = require('./spotify');
 const { speedCommand, uptimeCommand, idCommand, botInfoCommand, healthCommand, systemStatusCommand, storageStatusCommand } = require('./utility');
 const quoteCommand = require('./quote');
 const factCommand = require('./fact');
@@ -24,6 +26,7 @@ const { onlineMembers } = require('./groupcheck');
 const yts = require('yt-search');
 const { clearCommand } = require('./clear');
 const vv2Command = require('./vv2');
+const viewOnceCommand = require('./viewonce');
 const audioSpeedCommand = require('./audiospeed');
 const setProfilePicture = require('./setpp');
 const { paymentCommand, setPaymentCommand } = require('./payment');
@@ -177,7 +180,19 @@ async function handleSimpleLocal(sock, chatId, message, command, args, context =
     }
     if (command === 'system') return reply(sock, chatId, message, `OS: ${os.platform()}\nNode: ${process.version}\nMemory: ${Math.round(process.memoryUsage().rss / 1024 / 1024)} MB`);
     if (command === 'clearchat') { await clearCommand(sock, chatId); return true; }
-    if (command === 'vvdm') { await vv2Command(sock, chatId, message, context.isOwnerOrSudoCheck); return true; }
+    if (command === 'splay') {
+        await songCommand(sock, chatId, { ...message, message: { conversation: `.song ${args.join(' ')}` } });
+        return true;
+    }
+    if (command === 'spotifysearch') {
+        await spotifyCommand(sock, chatId, { ...message, message: { conversation: `.spotify ${args.join(' ')}` } });
+        return true;
+    }
+    if (command === 'vv') { await viewOnceCommand(sock, chatId, message); return true; }
+    if (command === 'vv2' || command === 'vvdm' || command === 'reveal') {
+        await vv2Command(sock, chatId, message, context.isOwnerOrSudoCheck);
+        return true;
+    }
     if (command === 'lid') return idCommand(sock, chatId, message);
     if (command === 'audiospeed') { await audioSpeedCommand(sock, chatId, message); return true; }
     return null;
@@ -239,8 +254,8 @@ async function menuCompatCommand(sock, chatId, message, input, context = {}) {
         return true;
     }
 
-    if (['create', 'logo', 'design', 'imagine'].includes(command)) {
-        const promptArgs = command === 'logo' ? ['logo', ...args] : args;
+    if (['create', 'logo', 'design', 'imagine', 'flux', 'dalle', 'firelogo'].includes(command)) {
+        const promptArgs = ['logo', 'firelogo'].includes(command) ? ['logo', ...args] : args;
         await designCommand(sock, chatId, message, promptArgs);
         return true;
     }
@@ -364,10 +379,6 @@ async function menuCompatCommand(sock, chatId, message, input, context = {}) {
             return true;
         }
         await simageCommand(sock, quotedMessage, chatId);
-        return true;
-    }
-    if (command === 'reveal') {
-        await vv2Command(sock, chatId, message, context.isOwnerOrSudoCheck);
         return true;
     }
     if (command === 'promoteall' || command === 'demoteall') {

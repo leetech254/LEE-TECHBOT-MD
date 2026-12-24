@@ -74,6 +74,42 @@ test('.create handles provider failures with actionable feedback', async () => {
     }
 });
 
+test('vv and vv2 aliases route to the correct View Once handlers', async () => {
+    const vvSock = mockSock();
+    assert.equal(await menuCompatCommand(vvSock, '123@s.whatsapp.net', message, '.vv', {}), true);
+    assert.match(vvSock.sent.at(-1).payload.text, /Reply to a View Once/i);
+
+    const vv2Sock = mockSock();
+    assert.equal(await menuCompatCommand(vv2Sock, '123@s.whatsapp.net', message, '.vv2', { isOwnerOrSudoCheck: false }), true);
+    assert.match(vv2Sock.sent.at(-1).payload.text, /Only the bot owner/i);
+
+    const ownerSock = mockSock();
+    assert.equal(await menuCompatCommand(ownerSock, '123@s.whatsapp.net', message, '.vv2', { isOwnerOrSudoCheck: true }), true);
+    assert.match(ownerSock.sent.at(-1).payload.text, /Reply to a View Once/i);
+});
+
+test('legacy image aliases use the unified image provider', async () => {
+    const previousUrl = process.env.IMAGE_GENERATION_URL;
+    const previousGet = axios.get;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/XZwAAAAASUVORK5CYII=', 'base64');
+    try {
+        process.env.IMAGE_GENERATION_URL = 'https://images.example/create/{prompt}';
+        axios.get = async () => ({ data: png });
+        for (const alias of ['.flux', '.dalle']) {
+            const sock = mockSock();
+            assert.equal(await menuCompatCommand(sock, '123@s.whatsapp.net', message, `${alias} a watercolor fox`, {}), true);
+            assert.equal(sock.sent.at(-1).payload.image.equals(png), true);
+        }
+        const logoSock = mockSock();
+        assert.equal(await menuCompatCommand(logoSock, '123@s.whatsapp.net', message, '.firelogo a fox emblem', {}), true);
+        assert.match(logoSock.sent.at(-1).payload.caption, /Logo generated/i);
+    } finally {
+        axios.get = previousGet;
+        if (previousUrl === undefined) delete process.env.IMAGE_GENERATION_URL;
+        else process.env.IMAGE_GENERATION_URL = previousUrl;
+    }
+});
+
 test('speed and ping aliases use the local latency handler', async () => {
     const sock = mockSock();
     assert.equal(await menuCompatCommand(sock, '123@s.whatsapp.net', message, '.speed', {}), true);

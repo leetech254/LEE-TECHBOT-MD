@@ -31,8 +31,8 @@
       "description": "Command prefix."
     },
     "PAIRING_WEB_ENABLED": {
-      "value": "auto",
-      "description": "Serve the QR/pairing page automatically on the Heroku web URL."
+      "value": "manual",
+      "description": "Require an explicit pairing-method choice; set true or auto to opt into automatic web pairing."
     },
     "HEALTHCHECK_AUTO_PING": {
       "value": "true",

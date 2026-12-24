@@ -7,6 +7,8 @@ const { normalizeWhatsAppNumber } = require('../lib/phone');
 test('normalizes supported international formats', () => {
     assert.equal(normalizeWhatsAppNumber('254781231617'), '254781231617');
     assert.equal(normalizeWhatsAppNumber('+254 781 231 617'), '254781231617');
+    assert.equal(normalizeWhatsAppNumber('254116553618'), '254116553618');
+    assert.equal(normalizeWhatsAppNumber('+254116553618'), '254116553618');
     assert.equal(normalizeWhatsAppNumber('00254-781-231-617'), '254781231617');
     assert.equal(normalizeWhatsAppNumber('254 11 234 5678'), '254112345678');
     assert.equal(normalizeWhatsAppNumber('+1 (202) 555-0123'), '12025550123');

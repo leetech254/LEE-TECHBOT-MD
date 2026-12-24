@@ -11,6 +11,7 @@ const AXIOS_DEFAULTS = {
 		'Accept': 'application/json, text/plain, */*'
 	}
 };
+const MAX_AUDIO_BYTES = 100 * 1024 * 1024;
 
 async function tryRequest(getter, attempts = 3) {
 	let lastError;
@@ -149,8 +150,8 @@ async function songCommand(sock, chatId, message) {
 					const audioResponse = await axios.get(audioUrl, {
 						responseType: 'arraybuffer',
 						timeout: 90000,
-						maxContentLength: Infinity,
-						maxBodyLength: Infinity,
+						maxContentLength: MAX_AUDIO_BYTES,
+						maxBodyLength: MAX_AUDIO_BYTES,
 						decompress: true,
 						validateStatus: s => s >= 200 && s < 400,
 						headers: {
@@ -179,19 +180,27 @@ async function songCommand(sock, chatId, message) {
 						const audioResponse = await axios.get(audioUrl, {
 							responseType: 'stream',
 							timeout: 90000,
-							maxContentLength: Infinity,
-							maxBodyLength: Infinity,
+							maxContentLength: MAX_AUDIO_BYTES,
+							maxBodyLength: MAX_AUDIO_BYTES,
 							validateStatus: s => s >= 200 && s < 400,
 							headers: {
 								'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
 								'Accept': '*/*',
 								'Accept-Encoding': 'identity'
 							}
-						});
-						const chunks = [];
-						await new Promise((resolve, reject) => {
-							audioResponse.data.on('data', c => chunks.push(c));
-							audioResponse.data.on('end', resolve);
+							});
+							const chunks = [];
+							let totalBytes = 0;
+							await new Promise((resolve, reject) => {
+								audioResponse.data.on('data', c => {
+									totalBytes += c.length;
+									if (totalBytes > MAX_AUDIO_BYTES) {
+										audioResponse.data.destroy(new Error('Downloaded audio exceeds the 100 MB limit.'));
+										return;
+									}
+									chunks.push(c);
+								});
+								audioResponse.data.on('end', resolve);
 							audioResponse.data.on('error', reject);
 						});
 						audioBuffer = Buffer.concat(chunks);

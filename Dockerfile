@@ -18,7 +18,7 @@ RUN apk add --no-cache ca-certificates curl tar xz \
 FROM node:20-bookworm-slim AS production
 ENV NODE_ENV=production \
     AUTH_DIR=/app/auth \
-    PAIRING_WEB_ENABLED=auto \
+    PAIRING_WEB_ENABLED=manual \
     NODE_OPTIONS="--max-old-space-size=384 --expose-gc"
 WORKDIR /app
 

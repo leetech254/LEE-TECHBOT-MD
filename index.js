@@ -744,11 +744,11 @@ async function startXeonBotInc() {
                 error.code = 'NO_SESSION_CONFIGURED'
                 throw error
             }
-            const choice = String(await question(chalk.bgBlack(chalk.greenBright('Choose how to connect this bot:\n1. Paste SESSION_BUNDLE from the pairing website\n2. Pair directly on this host with a phone-number code\n3. Open this host\'s pairing website (choose QR or phone code)\nChoice [1/2/3]: ')))).trim()
+            const choice = String(await question(chalk.bgBlack(chalk.greenBright('Choose how to connect this bot:\n1. Paste SESSION_BUNDLE from the pairing website\n2. Enter your phone number now and receive a WhatsApp pairing code\n3. Open this host\'s pairing website (choose QR or phone code)\nChoice [1/2/3]: ')))).trim()
             const hostChoice = resolveHostMenuChoice(choice)
             if (!hostChoice) throw new Error('Choose 1, 2, or 3 and restart the bot.')
             if (hostChoice === 'pair') {
-                terminalPairingNumber = normalizeWhatsAppNumber(await question(chalk.bgBlack(chalk.greenBright('Enter your international WhatsApp number with country code, digits only:\nNumber: '))))
+                terminalPairingNumber = normalizeWhatsAppNumber(await question(chalk.bgBlack(chalk.greenBright('Enter your WhatsApp number now. Include the country code; spaces and + are accepted.\nExample: +254 712 345 678\nNumber: '))))
                 if (!terminalPairingNumber) {
                     const error = new Error('Invalid phone number. Restart and enter a complete international number, for example 254712345678.')
                     error.code = 'NO_SESSION_CONFIGURED'
