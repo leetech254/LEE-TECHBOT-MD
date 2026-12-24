@@ -85,16 +85,22 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 - **HostKB:** attach persistent storage at `/app/auth`; see [`HOSTKB.md`](HOSTKB.md).
 - **Heroku / ephemeral hosts:** configure durable S3-compatible auth storage before pairing.
 
-### Free deployment hosts
+### Deployment options
 
 <div align="center">
 
 | Provider | Deploy / join |
 |---|---|
+| **Heroku** | <a href="https://heroku.com/deploy?template=https://github.com/leetech254/LEE-TECHBOT-MD"><img src="https://img.shields.io/badge/Deploy%20to%20Heroku-6762A6?style=for-the-badge&logo=heroku&logoColor=white" alt="Deploy to Heroku"></a> |
+| **Railway** | <a href="https://railway.app/new"><img src="https://img.shields.io/badge/Railway-0B0D0E?style=for-the-badge&logo=railway&logoColor=white" alt="Deploy on Railway"></a> |
+| **Render** | <a href="https://render.com"><img src="https://img.shields.io/badge/Render-0099ff?style=for-the-badge&logo=render&logoColor=white" alt="Deploy on Render"></a> |
+| **Koyeb** | <a href="https://app.koyeb.com/deploy"><img src="https://img.shields.io/badge/Koyeb-6C4CF1?style=for-the-badge&logo=koyeb&logoColor=white" alt="Deploy on Koyeb"></a> |
 | **Katabump** | <a href="https://rl.katabump.fr/2db624"><img src="https://img.shields.io/badge/Deploy%20on%20Katabump-5b21b6?style=for-the-badge&logo=server&logoColor=white" alt="Deploy on Katabump"></a> |
 | **Bot Hosting** | <a href="https://bot-hosting.net/?aff=leetech254"><img src="https://img.shields.io/badge/Bot%20Hosting-111827?style=for-the-badge&logo=server&logoColor=white" alt="Bot Hosting referral link"></a> |
 
 </div>
+
+For free or panel hosting, keep `AUTH_DIR` on persistent storage. Heroku and other ephemeral hosts need durable S3-compatible auth storage before pairing.
 
 ## Useful commands
 
