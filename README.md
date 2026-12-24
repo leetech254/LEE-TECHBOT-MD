@@ -1,5 +1,9 @@
 # LEE TECHBOT
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/networkserver06-commits/LEE-TECHBOT-MD/main/assets/bot_image.jpg" alt="LEE TECHBOT" height="280">
+</div>
+
 A multi-device WhatsApp bot built with Baileys. It includes moderation, media downloads, image creation, AI tools, games, status tools, and owner controls.
 
 ## Requirements
@@ -73,6 +77,11 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 - **Docker / VPS:** persist `AUTH_DIR` as a volume.
 - **HostKB:** attach persistent storage at `/app/auth`; see [`HOSTKB.md`](HOSTKB.md).
 - **Heroku / ephemeral hosts:** configure durable S3-compatible auth storage before pairing.
+
+### Recommended providers
+
+- [Katabump](https://rl.katabump.fr/2db624)
+- [Bot Hosting](https://bot-hosting.net/?aff=leetech254) — referral link
 
 ## Useful commands
 
