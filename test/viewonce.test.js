@@ -101,3 +101,25 @@ test('refreshes view-once media before downloading when the quoted payload has n
   assert.equal(refreshed, true)
   assert.equal(buffer.toString(), 'refreshed-media')
 })
+
+test('reloads the complete original quoted message before download when available', async () => {
+  const partial = { type: 'image', message: { mediaKey: Buffer.from('partial-key'), mimetype: 'image/jpeg' } }
+  const fullMessage = { key: { remoteJid: 'chat@g.us', id: 'quoted-id' }, message: { imageMessage: partial.message } }
+  const storedMessage = {
+    key: fullMessage.key,
+    message: { viewOnceMessageV2: { message: { imageMessage: { url: 'https://example.test/stored', mediaKey: Buffer.from('stored-key'), mimetype: 'image/jpeg' } } } }
+  }
+  let loaded = false
+  const buffer = await downloadMedia(partial, fullMessage, {
+    loadMessage: async (jid, id) => {
+      loaded = jid === 'chat@g.us' && id === 'quoted-id'
+      return storedMessage
+    },
+    downloadMediaMessage: async message => {
+      assert.equal(message, storedMessage)
+      return Buffer.from('stored-media')
+    }
+  })
+  assert.equal(loaded, true)
+  assert.equal(buffer.toString(), 'stored-media')
+})

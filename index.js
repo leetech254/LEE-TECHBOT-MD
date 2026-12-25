@@ -815,6 +815,9 @@ async function startXeonBotInc() {
             keepAliveIntervalMs: Number(process.env.WA_KEEPALIVE_MS || 10000),
         })
         activeSocket = XeonBotInc
+        // Allow media commands to recover the complete original quoted
+        // message when WhatsApp sends only a partial view-once payload.
+        XeonBotInc.loadMessage = async (jid, id) => store.loadMessage(jid, id)
         armRegisteredSessionWatchdog(XeonBotInc)
 
         // WhatsApp can leave replies to the linked bot account's own chat

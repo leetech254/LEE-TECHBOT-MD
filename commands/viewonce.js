@@ -65,19 +65,31 @@ async function downloadMedia(media, fullMessage, sock) {
   let primaryError
   let downloadTarget = fullMessage
   let downloadMediaInfo = media
-  const hasMediaLocator = value => Boolean(value?.url || value?.directPath)
-  if (!hasMediaLocator(media.message) && fullMessage?.key && typeof sock?.updateMediaMessage === 'function' && media.message.mediaKey) {
+  if (fullMessage?.key?.remoteJid && fullMessage?.key?.id && typeof sock?.loadMessage === 'function') {
     try {
-      const refreshedMessage = await sock.updateMediaMessage(fullMessage)
+      const storedMessage = await sock.loadMessage(fullMessage.key.remoteJid, fullMessage.key.id)
+      const storedMedia = extractViewOnceMedia(storedMessage)
+      if (storedMessage?.message && storedMedia) {
+        downloadTarget = storedMessage
+        downloadMediaInfo = storedMedia
+      }
+    } catch (error) {
+      primaryError = error
+    }
+  }
+  const hasMediaLocator = value => Boolean(value?.url || value?.directPath)
+  if (!hasMediaLocator(downloadMediaInfo.message) && downloadTarget?.key && typeof sock?.updateMediaMessage === 'function' && downloadMediaInfo.message.mediaKey) {
+    try {
+      const refreshedMessage = await sock.updateMediaMessage(downloadTarget)
       const refreshedMedia = extractViewOnceMedia(refreshedMessage)
       const refreshedContent = unwrapMessage(refreshedMessage?.message)
-      const refreshedPayload = refreshedContent?.[`${media.type}Message`]
+      const refreshedPayload = refreshedContent?.[`${downloadMediaInfo.type}Message`]
       if (refreshedMessage?.message && refreshedMedia) {
         downloadTarget = refreshedMessage
         downloadMediaInfo = refreshedMedia
       } else if (refreshedMessage?.message && refreshedPayload) {
         downloadTarget = refreshedMessage
-        downloadMediaInfo = { type: media.type, message: refreshedPayload }
+        downloadMediaInfo = { type: downloadMediaInfo.type, message: refreshedPayload }
       }
     } catch (error) {
       primaryError = error
