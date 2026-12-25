@@ -2,6 +2,11 @@
 
 const { downloadContentFromMessage, downloadMediaMessage } = require('@whiskeysockets/baileys')
 
+const VIEW_ONCE_CACHE_TTL_MS = 10 * 60 * 1000
+const VIEW_ONCE_CACHE_MAX = 40
+const VIEW_ONCE_CACHE_MAX_BYTES = 32 * 1024 * 1024
+const viewOnceCache = new Map()
+
 function unwrapMessage(content) {
   let current = content || null
   for (let depth = 0; depth < 6 && current; depth += 1) {
@@ -60,9 +65,76 @@ function extractViewOnceMedia(message) {
   return null
 }
 
+function viewOnceCacheKey(message) {
+  const jid = String(message?.key?.remoteJid || '').trim()
+  const id = String(message?.key?.id || '').trim()
+  return jid && id ? `${jid}:${id}` : ''
+}
+
+function pruneViewOnceCache() {
+  const now = Date.now()
+  for (const [key, entry] of viewOnceCache) {
+    if (entry.expiresAt <= now) viewOnceCache.delete(key)
+  }
+  while (viewOnceCache.size > VIEW_ONCE_CACHE_MAX) viewOnceCache.delete(viewOnceCache.keys().next().value)
+}
+
+async function cacheViewOnceMedia(sock, message) {
+  const key = viewOnceCacheKey(message)
+  const media = extractViewOnceMedia(message)
+  if (!key || !media?.message || viewOnceCache.has(key)) return false
+  const downloader = typeof sock?.downloadContentFromMessage === 'function'
+    ? sock.downloadContentFromMessage.bind(sock)
+    : downloadContentFromMessage
+  const entry = { expiresAt: Date.now() + VIEW_ONCE_CACHE_TTL_MS, type: media.type, promise: null }
+  entry.promise = (async () => {
+    const stream = await downloader(media.message, media.type)
+    const chunks = []
+    let total = 0
+    for await (const chunk of stream) {
+      const buffer = Buffer.from(chunk)
+      total += buffer.length
+      if (total > VIEW_ONCE_CACHE_MAX_BYTES) throw new Error('View-once media exceeds cache limit.')
+      chunks.push(buffer)
+    }
+    const buffer = Buffer.concat(chunks)
+    if (!buffer.length) throw new Error('View-once media is empty.')
+    entry.buffer = buffer
+    return buffer
+  })().catch(error => {
+    if (viewOnceCache.get(key) === entry) viewOnceCache.delete(key)
+    throw error
+  })
+  viewOnceCache.set(key, entry)
+  pruneViewOnceCache()
+  try {
+    await entry.promise
+    return true
+  } catch (_) {
+    return false
+  }
+}
+
+async function cachedViewOnceMedia(message) {
+  const key = viewOnceCacheKey(message)
+  const entry = key ? viewOnceCache.get(key) : null
+  if (!entry || entry.expiresAt <= Date.now()) {
+    if (key) viewOnceCache.delete(key)
+    return null
+  }
+  try {
+    const buffer = entry.buffer || await entry.promise
+    return buffer?.length ? { type: entry.type, buffer } : null
+  } catch (_) {
+    return null
+  }
+}
+
 async function downloadMedia(media, fullMessage, sock) {
   if (!media?.message || !media.type) throw new Error('View-once media is unavailable.')
   let primaryError
+  const cached = await cachedViewOnceMedia(fullMessage)
+  if (cached && cached.type === media.type) return cached.buffer
   let downloadTarget = fullMessage
   let downloadMediaInfo = media
   if (fullMessage?.key?.remoteJid && fullMessage?.key?.id && typeof sock?.loadMessage === 'function') {
@@ -163,5 +235,7 @@ module.exports.commandContextInfo = commandContextInfo
 module.exports.getQuotedViewOnceMessage = getQuotedViewOnceMessage
 module.exports.extractViewOnceMedia = extractViewOnceMedia
 module.exports.downloadMedia = downloadMedia
+module.exports.cacheViewOnceMedia = cacheViewOnceMedia
+module.exports.cachedViewOnceMedia = cachedViewOnceMedia
 module.exports.mediaPayload = mediaPayload
 module.exports.errorText = errorText

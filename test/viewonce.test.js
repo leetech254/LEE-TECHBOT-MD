@@ -6,6 +6,7 @@ const {
   getQuotedViewOnceMessage,
   extractViewOnceMedia,
   downloadMedia,
+  cacheViewOnceMedia,
   mediaPayload,
   errorText
 } = require('../commands/viewonce')
@@ -122,4 +123,21 @@ test('reloads the complete original quoted message before download when availabl
   })
   assert.equal(loaded, true)
   assert.equal(buffer.toString(), 'stored-media')
+})
+
+test('caches incoming view-once media before a later quoted command', async () => {
+  const incoming = {
+    key: { remoteJid: 'chat@g.us', id: 'cached-view-once' },
+    message: { viewOnceMessageV2: { message: { imageMessage: { url: 'https://example.test/incoming', mediaKey: Buffer.from('cache-key') } } } }
+  }
+  const cached = await cacheViewOnceMedia({
+    downloadContentFromMessage: async () => (async function * () { yield Buffer.from('cached-media') })()
+  }, incoming)
+  assert.equal(cached, true)
+  const buffer = await downloadMedia(
+    { type: 'image', message: { mediaKey: Buffer.from('missing-locator') } },
+    { key: incoming.key, message: { viewOnceMessageV2: { message: { imageMessage: { mediaKey: Buffer.from('missing-locator') } } } } },
+    {}
+  )
+  assert.equal(buffer.toString(), 'cached-media')
 })

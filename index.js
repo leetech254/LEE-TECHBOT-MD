@@ -63,6 +63,7 @@ const { createHostPairingServer } = require('./lib/hostPairingWeb')
 const { diskStatus } = require('./lib/systemDiagnostics')
 const { activePrefix, menuShortcutButtons } = require('./lib/menuShortcuts')
 const selfChatModule = require('./lib/selfChat')
+const { cacheViewOnceMedia } = require('./commands/viewonce')
 const { selfChatSendOptions, isSelfChat, createSelfChatSendQueue } = selfChatModule
 const enqueueSelfChatSend = typeof createSelfChatSendQueue === 'function'
     ? createSelfChatSendQueue()
@@ -880,6 +881,10 @@ async function startXeonBotInc() {
                     continue
                 }
                 if (!mek.message) continue
+                // Cache the decrypted media while WhatsApp still provides its
+                // locator; a later quoted command may contain only a partial
+                // View Once payload without url/directPath.
+                void cacheViewOnceMedia(XeonBotInc, mek)
                 const protocol = mek.message.protocolMessage
                 if (protocol?.type === 0 && protocol.key?.id) {
                     rememberDeletedMessage(protocol.key.remoteJid || mek.key?.remoteJid, protocol.key.id)
