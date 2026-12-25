@@ -81,13 +81,24 @@ function pruneViewOnceCache() {
 
 async function cacheViewOnceMedia(sock, message) {
   const key = viewOnceCacheKey(message)
-  const media = extractViewOnceMedia(message)
+  let media = extractViewOnceMedia(message)
   if (!key || !media?.message || viewOnceCache.has(key)) return false
   const downloader = typeof sock?.downloadContentFromMessage === 'function'
     ? sock.downloadContentFromMessage.bind(sock)
     : downloadContentFromMessage
   const entry = { expiresAt: Date.now() + VIEW_ONCE_CACHE_TTL_MS, type: media.type, promise: null }
   entry.promise = (async () => {
+    if (!media.message.url && !media.message.directPath && typeof sock?.updateMediaMessage === 'function' && media.message.mediaKey) {
+      const refreshedMessage = await sock.updateMediaMessage(message)
+      const refreshedMedia = extractViewOnceMedia(refreshedMessage)
+      const refreshedContent = unwrapMessage(refreshedMessage?.message)
+      const refreshedPayload = refreshedContent?.[`${media.type}Message`]
+      if (refreshedMessage?.message && refreshedMedia) {
+        media = refreshedMedia
+      } else if (refreshedMessage?.message && refreshedPayload) {
+        media = { type: media.type, message: refreshedPayload }
+      }
+    }
     const stream = await downloader(media.message, media.type)
     const chunks = []
     let total = 0

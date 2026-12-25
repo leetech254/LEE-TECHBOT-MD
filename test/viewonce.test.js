@@ -141,3 +141,26 @@ test('caches incoming view-once media before a later quoted command', async () =
   )
   assert.equal(buffer.toString(), 'cached-media')
 })
+
+test('refreshes locator-less incoming view-once media before caching it', async () => {
+  const incoming = {
+    key: { remoteJid: 'chat@g.us', id: 'refresh-cache-view-once' },
+    message: { viewOnceMessageV2: { message: { imageMessage: { mediaKey: Buffer.from('refresh-cache-key'), mimetype: 'image/jpeg' } } } }
+  }
+  let refreshed = false
+  const cached = await cacheViewOnceMedia({
+    updateMediaMessage: async message => {
+      refreshed = true
+      return {
+        ...message,
+        message: { viewOnceMessageV2: { message: { imageMessage: { url: 'https://example.test/refreshed-cache', mediaKey: Buffer.from('refresh-cache-key'), mimetype: 'image/jpeg' } } } }
+      }
+    },
+    downloadContentFromMessage: async media => {
+      assert.equal(media.url, 'https://example.test/refreshed-cache')
+      return (async function * () { yield Buffer.from('refreshed-cache-media') })()
+    }
+  }, incoming)
+  assert.equal(refreshed, true)
+  assert.equal(cached, true)
+})
