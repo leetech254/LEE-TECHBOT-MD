@@ -86,9 +86,10 @@ async function cacheViewOnceMedia(sock, message) {
   const downloader = typeof sock?.downloadContentFromMessage === 'function'
     ? sock.downloadContentFromMessage.bind(sock)
     : downloadContentFromMessage
+  const hasMediaKey = value => Buffer.isBuffer(value) ? value.length > 0 : typeof value === 'string' ? value.length > 0 : Boolean(value)
   const entry = { expiresAt: Date.now() + VIEW_ONCE_CACHE_TTL_MS, type: media.type, promise: null }
   entry.promise = (async () => {
-    if (!media.message.url && !media.message.directPath && typeof sock?.updateMediaMessage === 'function' && media.message.mediaKey) {
+    if (!media.message.url && !media.message.directPath && typeof sock?.updateMediaMessage === 'function' && hasMediaKey(media.message.mediaKey)) {
       const refreshedMessage = await sock.updateMediaMessage(message)
       const refreshedMedia = extractViewOnceMedia(refreshedMessage)
       const refreshedContent = unwrapMessage(refreshedMessage?.message)
@@ -161,7 +162,13 @@ async function downloadMedia(media, fullMessage, sock) {
     }
   }
   const hasMediaLocator = value => Boolean(value?.url || value?.directPath)
-  if (!hasMediaLocator(downloadMediaInfo.message) && downloadTarget?.key && typeof sock?.updateMediaMessage === 'function' && downloadMediaInfo.message.mediaKey) {
+  const hasMediaKey = value => Buffer.isBuffer(value) ? value.length > 0 : typeof value === 'string' ? value.length > 0 : Boolean(value)
+  if (!hasMediaLocator(downloadMediaInfo.message) && !hasMediaKey(downloadMediaInfo.message.mediaKey)) {
+    const unavailable = new Error('WhatsApp delivered this View Once message without a media key. Re-pair as an Android companion and request a fresh View Once message.')
+    unavailable.code = 'VIEW_ONCE_UNAVAILABLE_FANOUT'
+    throw unavailable
+  }
+  if (!hasMediaLocator(downloadMediaInfo.message) && downloadTarget?.key && typeof sock?.updateMediaMessage === 'function' && hasMediaKey(downloadMediaInfo.message.mediaKey)) {
     try {
       const refreshedMessage = await sock.updateMediaMessage(downloadTarget)
       const refreshedMedia = extractViewOnceMedia(refreshedMessage)
@@ -219,6 +226,7 @@ function mediaPayload(media, buffer) {
 function errorText(error) {
   const message = String(error?.message || error || '')
   const status = Number(error?.status || error?.output?.statusCode || 0)
+  if (error?.code === 'VIEW_ONCE_UNAVAILABLE_FANOUT' || /without a media key|unavailable fanout/i.test(message)) return '❌ WhatsApp did not deliver the View Once media to this linked device. Re-pair the bot as an Android companion, then ask the sender to send a fresh View Once message.'
   if ([404, 410].includes(status) || /expired|unavailable|empty|download url|not found/i.test(message)) return '❌ This View Once media is no longer available. Ask the sender to send a fresh View Once message and reply to it with `.vv`.'
   return '❌ I could not retrieve that view-once media. Please try a fresh view-once message.'
 }

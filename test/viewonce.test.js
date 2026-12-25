@@ -164,3 +164,15 @@ test('refreshes locator-less incoming view-once media before caching it', async 
   assert.equal(refreshed, true)
   assert.equal(cached, true)
 })
+
+test('reports WhatsApp unavailable fanout when the quoted media key is empty', async () => {
+  await assert.rejects(
+    downloadMedia(
+      { type: 'image', message: { mediaKey: Buffer.alloc(0), mimetype: 'image/jpeg' } },
+      { key: { remoteJid: 'chat@g.us', id: 'empty-key-view-once' }, message: { imageMessage: { mediaKey: Buffer.alloc(0), mimetype: 'image/jpeg' } } },
+      {}
+    ),
+    error => error.code === 'VIEW_ONCE_UNAVAILABLE_FANOUT'
+  )
+  assert.match(errorText(Object.assign(new Error('empty media key'), { code: 'VIEW_ONCE_UNAVAILABLE_FANOUT' })), /Android companion/i)
+})

@@ -38,7 +38,8 @@ const {
     jidNormalizedUser,
     makeCacheableSignalKeyStore,
     delay,
-    fetchLatestWaWebVersion
+    fetchLatestWaWebVersion,
+    Browsers
 } = require("@whiskeysockets/baileys")
 const NodeCache = require("node-cache")
 // Using a lightweight persisted store instead of makeInMemoryStore (compat across versions)
@@ -790,7 +791,11 @@ async function startXeonBotInc() {
             version: whatsappWebVersion,
             logger: pino({ level: 'silent' }),
             printQRInTerminal: false,
-            browser: ["Ubuntu", "Chrome", "131.0.0.0"],
+            // WhatsApp now withholds View Once fanout from Web/Desktop-class
+            // linked devices. Use the Android companion identity so fresh
+            // View Once image, video, and audio messages are delivered with
+            // their media key and can be downloaded by .vv/.vv2.
+            browser: Browsers.android('Chrome'),
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
@@ -880,7 +885,18 @@ async function startXeonBotInc() {
                     await handleStatus(XeonBotInc, { ...chatUpdate, messages: [mek] })
                     continue
                 }
-                if (!mek.message) continue
+                if (!mek.message) {
+                    const stubs = Array.isArray(mek.messageStubParameters) ? mek.messageStubParameters : []
+                    if (mek.key?.isViewOnce || stubs.some(value => /view_once_unavailable/i.test(String(value)))) {
+                        console.warn(`[viewonce] WhatsApp did not fan out View Once media for ${mek.key?.id || 'unknown'}; the linked device received only a stub.`)
+                        if (mek.key?.remoteJid && mek.key.remoteJid !== 'status@broadcast') {
+                            await XeonBotInc.sendMessage(mek.key.remoteJid, {
+                                text: '❌ WhatsApp did not deliver this View Once media to the bot. Re-pair this bot as an Android companion, then ask the sender to send a fresh View Once message.'
+                            }).catch(error => console.error('[viewonce] unavailable notice failed:', error.message || error))
+                        }
+                    }
+                    continue
+                }
                 // Cache the decrypted media while WhatsApp still provides its
                 // locator; a later quoted command may contain only a partial
                 // View Once payload without url/directPath.
