@@ -42,6 +42,17 @@ test('command failures are recorded and reported instead of swallowed silently',
     assert.match(source, /This function is called from the outermost dispatcher catch/);
 });
 
+test('command status reactions cover fast, normal, and failed command paths', () => {
+    assert.match(source, /reactCommandStatus\(sock, failedReactionMessage, false\)/);
+    assert.match(source, /reactCommandStatus\(sock, message, true\)/);
+    assert.match(source, /reactCommandStatus\(sock, message, commandExecuted === true\)/);
+    assert.match(source, /const \{ addCommandReaction, reactCommandStatus, handleAreactCommand \}/);
+});
+
+test('translate commands do not bypass centralized completion handling', () => {
+    assert.match(source, /await handleTranslateCommand\(sock, chatId, message, userMessage\.slice\(commandLength\)\);\s*commandExecuted = true;\s*break;/);
+});
+
 test('self-chat messages are not discarded by an outgoing message ID prefix', () => {
     const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     assert.doesNotMatch(indexSource, /mek\.key\?\.id\?\.startsWith\('BAE5'\)/);

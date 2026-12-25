@@ -74,6 +74,11 @@ async function reportCommandExecutionError(sock, messageUpdate, error) {
             : failedText.startsWith(configuredPrefix) || /^\/(?:to|tog)status(?:\s|$)/i.test(failedText);
         if (!failedChatId || !looksLikeCommand) return;
 
+        const failedReactionMessage = failedMessage;
+        if (typeof reactCommandStatus === 'function') {
+            await reactCommandStatus(sock, failedReactionMessage, false);
+        }
+
         await sock.sendMessage(
             failedChatId,
             { text: '❌ I received that command, but could not complete it. Please try again in a moment.' },
@@ -246,7 +251,7 @@ const aiCommand = require('./commands/ai');
 const urlCommand = require('./commands/url');
 const { handleTranslateCommand } = require('./commands/translate');
 const { handleSsCommand } = require('./commands/ss');
-const { addCommandReaction, handleAreactCommand } = require('./lib/reactions');
+const { addCommandReaction, reactCommandStatus, handleAreactCommand } = require('./lib/reactions');
 const { goodnightCommand } = require('./commands/goodnight');
 const { shayariCommand } = require('./commands/shayari');
 const { rosedayCommand } = require('./commands/roseday');
@@ -450,6 +455,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             message.message?.buttonsResponseMessage?.selectedButtonId ||
             message.message?.listResponseMessage?.singleSelectReply?.selectedRowId ||
             '');
+        const commandPrefix = global.prefix === 'none' ? '.' : (global.prefix || '.');
+        const isCommandMessage = userMessage.startsWith(commandPrefix) || /^\/(?:to|tog)status(?:\s|$)/i.test(userMessage);
 
         // Fast lane: these read-only commands do not need group metadata or
         // moderation checks, so they remain responsive on busy groups.
@@ -469,6 +476,9 @@ async function handleMessages(sock, messageUpdate, printLog) {
             else if (fastCommand === '.botinfo') await botInfoCommand(sock, chatId, message);
             else if (fastCommand === '.health') await healthCommand(sock, chatId, message);
             else await systemCommand(sock, chatId, message);
+            if (typeof reactCommandStatus === 'function') {
+                await reactCommandStatus(sock, message, true);
+            }
             return;
         }
 
@@ -1578,7 +1588,8 @@ async function handleMessages(sock, messageUpdate, printLog) {
             case userMessage.startsWith('.translate') || userMessage.startsWith('.trt'):
                 const commandLength = userMessage.startsWith('.translate') ? 10 : 4;
                 await handleTranslateCommand(sock, chatId, message, userMessage.slice(commandLength));
-                return;
+                commandExecuted = true;
+                break;
             case userMessage.startsWith('.ss') || userMessage.startsWith('.ssweb') || userMessage.startsWith('.screenshot'):
                 const ssCommandLength = userMessage.startsWith('.screenshot') ? 11 : (userMessage.startsWith('.ssweb') ? 6 : 3);
                 await handleSsCommand(sock, chatId, message, userMessage.slice(ssCommandLength).trim());
@@ -1849,7 +1860,11 @@ async function handleMessages(sock, messageUpdate, printLog) {
             await showTypingAfterCommand(sock, chatId).catch(()=>null);
         }
 
-        if (userMessage.startsWith('.')) {
+        if (isCommandMessage && typeof reactCommandStatus === 'function') {
+            await reactCommandStatus(sock, message, commandExecuted === true);
+        }
+
+        if (isCommandMessage) {
             if (typeof addCommandReaction === 'function') {
                 await addCommandReaction(sock, message).catch(()=>null);
             }
