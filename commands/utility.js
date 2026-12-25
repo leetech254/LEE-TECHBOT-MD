@@ -4,6 +4,7 @@ const settings = require('../settings')
 const { allCommands } = require('../lib/menuCatalog')
 const { resolveAuthDir } = require('../lib/storagePaths')
 const { diskStatus, systemSnapshot, runPersistenceSelfTest, storageSummary } = require('../lib/systemDiagnostics')
+const { inviteCodeFromChannelUrl } = require('../lib/channelAutomation')
 const menuSettingsPath = require('path').join(process.cwd(), 'data', 'menuSettings.json')
 
 function menuSettings() {
@@ -36,7 +37,35 @@ async function uptimeCommand(sock, chatId, message) {
 }
 async function idCommand(sock, chatId, message) {
   const sender = message.key?.participant || message.key?.remoteJid || 'unknown'
-  return sock.sendMessage(chatId, { text: `╭─〔 🪪 IDENTIFIERS 〕\n│ Chat ID: \`${chatId}\`\n│ Your ID: \`${sender}\`\n╰──────────────` }, { quoted: message })
+  const isNewsletter = String(chatId).endsWith('@newsletter')
+  const quoted = message.message?.extendedTextMessage?.contextInfo?.quotedMessage || {}
+  const commandText = [
+    message.message?.conversation,
+    message.message?.extendedTextMessage?.text,
+    message.message?.imageMessage?.caption,
+    message.message?.videoMessage?.caption,
+    quoted.conversation,
+    quoted.extendedTextMessage?.text,
+    quoted.imageMessage?.caption,
+    quoted.videoMessage?.caption
+  ].filter(Boolean).join('\n')
+  const channelUrl = commandText.match(/https:\/\/(?:www\.)?whatsapp\.com\/channel\/[A-Za-z0-9]+\/?/i)?.[0] || null
+  const inviteCode = channelUrl ? inviteCodeFromChannelUrl(channelUrl) : null
+  let newsletter = null
+  if ((isNewsletter || inviteCode) && typeof sock.newsletterMetadata === 'function') {
+    try {
+      newsletter = await Promise.race([
+        inviteCode ? sock.newsletterMetadata('invite', inviteCode) : sock.newsletterMetadata('jid', chatId),
+        new Promise(resolve => setTimeout(() => resolve(null), 5000))
+      ])
+    } catch (_) {
+      newsletter = null
+    }
+  }
+  const channelLines = isNewsletter || inviteCode
+    ? `\n│ Channel: *Newsletter*\n│ Newsletter: *${newsletter?.name || (isNewsletter ? message.pushName : 'Unavailable')}*\n│ Newsletter ID: \`${newsletter?.id || (isNewsletter ? chatId : 'Unavailable')}\`${channelUrl ? `\n│ Link: ${channelUrl}` : ''}`
+    : ''
+  return sock.sendMessage(chatId, { text: `╭─〔 🪪 IDENTIFIERS 〕\n│ Chat ID: \`${chatId}\`\n│ Your ID: \`${sender}\`${channelLines}\n╰──────────────` }, { quoted: message })
 }
 async function botInfoCommand(sock, chatId, message) {
   const mem = process.memoryUsage()

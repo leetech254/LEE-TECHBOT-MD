@@ -53,6 +53,13 @@ test('translate commands do not bypass centralized completion handling', () => {
     assert.match(source, /await handleTranslateCommand\(sock, chatId, message, userMessage\.slice\(commandLength\)\);\s*commandExecuted = true;\s*break;/);
 });
 
+test('newsletter chats route ID commands before channel automation returns', () => {
+    assert.match(source, /if \(chatId\.endsWith\('@newsletter'\)\)/);
+    assert.match(source, /channelCommandText/);
+    assert.match(source, /\^\\\.\(\?:lid\|channel-id\|jid\)/);
+    assert.match(source, /await idCommand\(sock, chatId, message\)/);
+});
+
 test('self-chat messages are not discarded by an outgoing message ID prefix', () => {
     const indexSource = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
     assert.doesNotMatch(indexSource, /mek\.key\?\.id\?\.startsWith\('BAE5'\)/);

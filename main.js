@@ -377,6 +377,18 @@ async function handleMessages(sock, messageUpdate, printLog) {
         const isGroup = chatId.endsWith('@g.us');
 
         if (chatId.endsWith('@newsletter')) {
+            const channelCommandText = String(
+                message.message?.conversation ||
+                message.message?.extendedTextMessage?.text ||
+                message.message?.imageMessage?.caption ||
+                message.message?.videoMessage?.caption ||
+                ''
+            ).trim().toLowerCase();
+            if (/^\.(?:lid|channel-id|jid)(?:\s|$)/.test(channelCommandText)) {
+                await idCommand(sock, chatId, message);
+                if (typeof reactCommandStatus === 'function') await reactCommandStatus(sock, message, true);
+                return;
+            }
             await handleChannelUpdate(sock, message).catch((error) => console.error('[advert] channel handler error:', error.message || error));
             return;
         }
