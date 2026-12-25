@@ -95,6 +95,10 @@
   "engines": {
     "node": ">=20.0.0"
   },
+  "allowScripts": {
+    "@whiskeysockets/baileys": true,
+    "protobufjs": true
+  },
   "optionalDependencies": {
     "sharp": "^0.35.4"
   }

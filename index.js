@@ -784,6 +784,12 @@ async function startXeonBotInc() {
         const msgRetryCounterCache = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false, maxKeys: 1000 })
 
         const whatsappWebVersion = await resolveWhatsAppWebVersion()
+        // JUNE-X uses the phone-class Android identity (Android 15), which is
+        // different from the generic Android companion tuple. WhatsApp's
+        // current View Once fanout requires this phone-class identity.
+        const whatsappBrowser = typeof Browsers.androidPhone === 'function'
+            ? Browsers.androidPhone('Chrome')
+            : ['Chrome', 'Android', '15']
         const XeonBotInc = makeWASocket({
             // Baileys rc14's bundled revision can become stale between releases.
             // WhatsApp rejects stale Web revisions with status 405, so use the
@@ -795,7 +801,7 @@ async function startXeonBotInc() {
             // linked devices. Use the Android companion identity so fresh
             // View Once image, video, and audio messages are delivered with
             // their media key and can be downloaded by .vv/.vv2.
-            browser: Browsers.android('Chrome'),
+            browser: whatsappBrowser,
             auth: {
                 creds: state.creds,
                 keys: makeCacheableSignalKeyStore(state.keys, pino({ level: "fatal" }).child({ level: "fatal" })),
