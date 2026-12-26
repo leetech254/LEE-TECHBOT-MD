@@ -97,7 +97,7 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 | **Koyeb** | <a href="https://app.koyeb.com/deploy"><img src="https://img.shields.io/badge/Koyeb-6C4CF1?style=for-the-badge&logo=koyeb&logoColor=white" alt="Deploy on Koyeb"></a> |
 | **Katabump** | <a href="https://rl.katabump.fr/2db624"><img src="https://img.shields.io/badge/Deploy%20on%20Katabump-5b21b6?style=for-the-badge&logo=server&logoColor=white" alt="Deploy on Katabump"></a> |
 | **Bot Hosting** | <a href="https://bot-hosting.net/?aff=leetech254"><img src="https://img.shields.io/badge/Bot%20Hosting-111827?style=for-the-badge&logo=server&logoColor=white" alt="Bot Hosting referral link"></a> |
-
+| **OUR PLATFORM** | <a href="https://bothost.devs.surf/">
 </div>
 
 For free or panel hosting, keep `AUTH_DIR` on persistent storage. Heroku and other ephemeral hosts should use PostgreSQL so a dyno replacement does not require pairing again.
@@ -133,5 +133,6 @@ Use `.systemstatus` and `.storage` for owner-only diagnostics. Keep credentials 
 ## Links
 
 - Repository: <https://github.com/leetech254/LEE-TECHBOT-MD>
+- DEPLOY IN OUR PLATFORM: <https://bothost.devs.surf>
 - HostKB deployment guide: [`HOSTKB.md`](HOSTKB.md)
 - Upgrade notes: [`UPGRADE.md`](UPGRADE.md)
