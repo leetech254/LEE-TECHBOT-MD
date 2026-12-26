@@ -13,8 +13,7 @@
   ],
   "addons": [
     {
-      "plan": "heroku-postgresql:essential-0",
-      "as": "HEROKU_POSTGRESQL"
+      "plan": "heroku-postgresql:essential-0"
     }
   ],
   "env": {
