@@ -24,9 +24,14 @@ test('.lid displays the resolved newsletter name and ID in a channel chat', asyn
     });
 
     assert.equal(sent.length, 1);
-    assert.match(sent[0].payload.text, /Channel: \*Newsletter\*/);
-    assert.match(sent[0].payload.text, /Newsletter: \*Network Server Updates\*/);
-    assert.match(sent[0].payload.text, /Newsletter ID: `120363000000000001@newsletter`/);
+    assert.match(sent[0].payload.interactive.body, /Channel: \*Newsletter\*/);
+    assert.match(sent[0].payload.interactive.body, /Newsletter: \*Network Server Updates\*/);
+    assert.match(sent[0].payload.interactive.body, /Newsletter ID: `120363000000000001@newsletter`/);
+    assert.deepEqual(sent[0].payload.interactive.nativeFlow.buttons[0], {
+        type: 'cta_copy',
+        text: 'Copy Newsletter ID',
+        code: chatId
+    });
 });
 
 test('.lid falls back to the channel JID when newsletter metadata is unavailable', async () => {
@@ -39,8 +44,8 @@ test('.lid falls back to the channel JID when newsletter metadata is unavailable
 
     await idCommand(sock, chatId, { key: { remoteJid: chatId }, pushName: 'Fallback Channel' });
 
-    assert.match(sent[0].payload.text, /Newsletter: \*Fallback Channel\*/);
-    assert.match(sent[0].payload.text, /Newsletter ID: `120363000000000002@newsletter`/);
+    assert.match(sent[0].payload.interactive.body, /Newsletter: \*Fallback Channel\*/);
+    assert.match(sent[0].payload.interactive.body, /Newsletter ID: `120363000000000002@newsletter`/);
 });
 
 test('.lid resolves a WhatsApp channel link from a normal chat', async () => {
@@ -60,7 +65,26 @@ test('.lid resolves a WhatsApp channel link from a normal chat', async () => {
         message: { conversation: `.lid ${link}` }
     });
 
-    assert.match(sent[0].payload.text, /Newsletter: \*LEE TECH Updates\*/);
-    assert.match(sent[0].payload.text, /Newsletter ID: `120363000000000003@newsletter`/);
-    assert.match(sent[0].payload.text, new RegExp(link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.match(sent[0].payload.interactive.body, /Newsletter: \*LEE TECH Updates\*/);
+    assert.match(sent[0].payload.interactive.body, /Newsletter ID: `120363000000000003@newsletter`/);
+    assert.match(sent[0].payload.interactive.body, new RegExp(link.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    assert.equal(sent[0].payload.interactive.nativeFlow.buttons[0].code, '120363000000000003@newsletter');
+});
+
+test('.lid falls back to plain text when the interactive copy box is rejected', async () => {
+    const sent = [];
+    const chatId = '120363000000000004@newsletter';
+    const sock = {
+        async newsletterMetadata() { return { id: chatId, name: 'Fallback Copy Channel' }; },
+        async sendMessage(jid, payload) {
+            if (payload.interactive) throw new Error('interactive unsupported');
+            sent.push({ jid, payload });
+        }
+    };
+
+    await idCommand(sock, chatId, { key: { remoteJid: chatId }, message: { conversation: '.lid' } });
+
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].payload.text, /Fallback Copy Channel/);
+    assert.match(sent[0].payload.text, /120363000000000004@newsletter/);
 });

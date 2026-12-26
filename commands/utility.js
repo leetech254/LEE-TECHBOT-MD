@@ -65,7 +65,24 @@ async function idCommand(sock, chatId, message) {
   const channelLines = isNewsletter || inviteCode
     ? `\n│ Channel: *Newsletter*\n│ Newsletter: *${newsletter?.name || (isNewsletter ? message.pushName : 'Unavailable')}*\n│ Newsletter ID: \`${newsletter?.id || (isNewsletter ? chatId : 'Unavailable')}\`${channelUrl ? `\n│ Link: ${channelUrl}` : ''}`
     : ''
-  return sock.sendMessage(chatId, { text: `╭─〔 🪪 IDENTIFIERS 〕\n│ Chat ID: \`${chatId}\`\n│ Your ID: \`${sender}\`${channelLines}\n╰──────────────` }, { quoted: message })
+  const text = `╭─〔 🪪 IDENTIFIERS 〕\n│ Chat ID: \`${chatId}\`\n│ Your ID: \`${sender}\`${channelLines}\n╰──────────────`
+  const newsletterId = newsletter?.id || (isNewsletter ? chatId : null)
+  if (newsletterId && typeof sock.sendMessage === 'function') {
+    try {
+      return await sock.sendMessage(chatId, {
+        interactive: {
+          body: text,
+          footer: 'LEE TECH BOT • Tap below to copy the newsletter ID',
+          nativeFlow: {
+            buttons: [{ type: 'cta_copy', text: 'Copy Newsletter ID', code: newsletterId }]
+          }
+        }
+      }, { quoted: message })
+    } catch (error) {
+      console.warn('[lid] Interactive copy box unavailable; using text fallback:', error?.message || error)
+    }
+  }
+  return sock.sendMessage(chatId, { text }, { quoted: message })
 }
 async function botInfoCommand(sock, chatId, message) {
   const mem = process.memoryUsage()
