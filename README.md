@@ -9,7 +9,8 @@
   <a href="https://github.com/leetech254/LEE-TECHBOT-MD/fork"><img src="https://img.shields.io/badge/Fork%20Repository-24292e?style=for-the-badge&logo=github&logoColor=white" alt="Fork repository"></a>
   <a href="https://github.com/leetech254/LEE-TECHBOT-MD/archive/refs/heads/main.zip"><img src="https://img.shields.io/badge/Download%20ZIP-2ea043?style=for-the-badge&logo=github&logoColor=white" alt="Download ZIP"></a>
   <a href="https://heroku.com/deploy?template=https://github.com/leetech254/LEE-TECHBOT-MD"><img src="https://www.herokucdn.com/deploy/button.svg" alt="Deploy to Heroku"></a>
-  [![OUR PLATFORM](https://img.shields.io/badge/OUR-PLATFORM-d97706?style=for-the-badge&logo=rocket&logoColor=white)](https://bothost.devs.surf)
+  <br>
+  <a href="https://bothost.devs.surf"><img src="https://img.shields.io/badge/OUR%20PLATFORM-0891b2?style=for-the-badge&logo=rocket&logoColor=white" alt="Our Platform"></a>
 </div>
 
 A multi-device WhatsApp bot built with Baileys. It includes moderation, media downloads, image creation, AI tools, games, status tools, and owner controls.
