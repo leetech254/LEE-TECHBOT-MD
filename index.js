@@ -784,12 +784,13 @@ async function startXeonBotInc() {
         const msgRetryCounterCache = new NodeCache({ stdTTL: 300, checkperiod: 60, useClones: false, maxKeys: 1000 })
 
         const whatsappWebVersion = await resolveWhatsAppWebVersion()
-        // JUNE-X uses the phone-class Android identity (Android 15), which is
-        // different from the generic Android companion tuple. WhatsApp's
-        // current View Once fanout requires this phone-class identity.
-        const whatsappBrowser = typeof Browsers.androidPhone === 'function'
-            ? Browsers.androidPhone('Chrome')
-            : ['Chrome', 'Android', '15']
+        // WhatsApp validates the companion platform strictly during phone-code
+        // pairing. Use Baileys' canonical Ubuntu/Chrome tuple for a new
+        // unregistered socket; the custom Android phone-class identity is kept
+        // for already-linked sessions because it enables View Once fanout.
+        const whatsappBrowser = state.creds.registered
+            ? ['Chrome', 'Android', '15']
+            : (typeof Browsers.ubuntu === 'function' ? Browsers.ubuntu('Chrome') : ['Ubuntu', 'Chrome', '22.04.4'])
         const XeonBotInc = makeWASocket({
             // Baileys rc14's bundled revision can become stale between releases.
             // WhatsApp rejects stale Web revisions with status 405, so use the
