@@ -219,6 +219,23 @@ test('host pairing code requests normalize the number and call the bot socket ca
     assert.deepEqual(host.requestedNumbers, ['254712345678']);
 });
 
+test('host pairing code rejects a closing WhatsApp socket with a retry message', async t => {
+    const host = await withServer(t);
+    host.setRuntime({ ready: true, connection: 'close' });
+    await fetch(`${host.base}/api/pairing/mode`, {
+        method: 'POST', headers: sameOrigin(host),
+        body: JSON.stringify({ mode: 'code' })
+    });
+    const response = await fetch(`${host.base}/api/pairing/code`, {
+        method: 'POST', headers: sameOrigin(host),
+        body: JSON.stringify({ number: '254712345678' })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 409);
+    assert.match(result.error, /reconnecting after a transport timeout/i);
+    assert.deepEqual(host.requestedNumbers, []);
+});
+
 test('host pairing code remains available after a page refresh until it expires', async t => {
     const host = await withServer(t);
     const page = await fetch(`${host.base}/pairing`);
