@@ -24,8 +24,8 @@ Set these variables in HostKB’s application environment settings:
 ```env
 NODE_ENV=production
 AUTH_DIR=/app/auth
-# Leave blank to choose web, QR, or phone-code pairing at startup.
-# Set PAIRING_WEB_ENABLED=true to explicitly enable the web pairing page.
+# On Heroku and Render, leaving this blank automatically serves /pairing.
+# Set false/manual to disable that default, or true to force it everywhere.
 PAIRING_WEB_ENABLED=
 ```
 
@@ -50,7 +50,7 @@ https://<your-hostkb-app-domain>/health
 https://<your-hostkb-app-domain>/pairing
 ```
 
-The bot binds to `0.0.0.0` and uses the provider-assigned `PORT`. Web pairing is not opened automatically by default; choose the web method at the startup prompt, or explicitly set `PAIRING_WEB_ENABLED=true` and then open `/pairing`. The pairing page supports QR and phone-number pairing. Keep the pairing URL private while pairing is enabled.
+The bot binds to `0.0.0.0` and uses the provider-assigned `PORT`. On Heroku and Render, the web pairing page starts automatically when `PAIRING_WEB_ENABLED` is blank and no session is registered; open `/pairing` and choose QR or phone-number pairing. Other hosts can choose the web method at the startup prompt or set `PAIRING_WEB_ENABLED=true`. Keep the pairing URL private while pairing is enabled.
 
 After WhatsApp is linked, the credentials are written to `/app/auth`. On a process restart, the bot reuses the existing credentials and reconnects automatically. The startup recovery wrapper never deletes or resets the session unless `SESSION_RECOVERY_RESET=true` is explicitly set. Run only one HostKB instance against the volume.
 

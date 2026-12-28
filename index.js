@@ -348,7 +348,7 @@ const channelAutomation = createChannelAutomation({
 })
 
 let sessionBundle = process.env.SESSION_BUNDLE || process.env.SESSION_ID || ''
-const pairingWebStartupMode = resolvePairingWebStartupMode(process.env.PAIRING_WEB_ENABLED)
+const pairingWebStartupMode = resolvePairingWebStartupMode(process.env.PAIRING_WEB_ENABLED, process.env)
 const autoPairAfterLogout = pairingWebStartupMode !== 'manual'
 let pairingWebEnabled = pairingWebStartupMode === 'always'
 const hostPairingRuntime = { connection: 'starting', ready: false, connected: false, registered: false, expired: false, qr: '', error: '', mode: null, phone: '' }

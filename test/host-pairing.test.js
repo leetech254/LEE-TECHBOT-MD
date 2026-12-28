@@ -43,11 +43,20 @@ test('host login menu maps bundle, direct code, and deployed pairing website cho
     assert.equal(resolveHostMenuChoice('4'), null);
 });
 
-test('pairing website requires explicit opt-in by default', () => {
+test('pairing website auto-starts on Heroku and Render when the setting is omitted', () => {
     assert.equal(resolvePairingWebStartupMode(undefined), 'manual');
+    assert.equal(resolvePairingWebStartupMode(undefined, { DYNO: 'web.1' }), 'auto');
+    assert.equal(resolvePairingWebStartupMode(undefined, { HEROKU_APP_NAME: 'lee-techbot' }), 'auto');
+    assert.equal(resolvePairingWebStartupMode(undefined, { RENDER: 'true' }), 'auto');
+    assert.equal(resolvePairingWebStartupMode(undefined, { RENDER_SERVICE_ID: 'srv-123' }), 'auto');
+    assert.equal(resolvePairingWebStartupMode(undefined, { RENDER_EXTERNAL_URL: 'https://lee.onrender.com' }), 'auto');
+});
+
+test('explicit pairing web settings override hosted-platform defaults', () => {
     assert.equal(resolvePairingWebStartupMode('auto'), 'auto');
     assert.equal(resolvePairingWebStartupMode('true'), 'always');
     assert.equal(resolvePairingWebStartupMode('false'), 'manual');
+    assert.equal(resolvePairingWebStartupMode('manual', { DYNO: 'web.1' }), 'manual');
 });
 
 test('Bot-Hosting SERVER_PORT is preferred unless an explicit pairing port is configured', () => {
