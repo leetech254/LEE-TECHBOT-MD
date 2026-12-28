@@ -171,6 +171,36 @@ test('a failed channel follow does not prevent attempting the other configured c
     assert.deepEqual(result.map(item => item.followed), [false, true]);
 });
 
+test('cached channel IDs survive Baileys binary newsletter metadata responses', async () => {
+    const state = {
+        accounts: {
+            '12345@s.whatsapp.net': {
+                followedCodes: [],
+                channelJids: { '0029Vb9GMft7YSd5GfsIyZ2H': '120363000000000001@newsletter' },
+                reacted: {}
+            }
+        }
+    };
+    const followed = [];
+    const infos = [];
+    const automation = createChannelAutomation({
+        state,
+        persist() {},
+        logger: { info(message) { infos.push(message); }, warn() {} }
+    });
+    const socket = {
+        async newsletterMetadata(_type, code) {
+            if (code === '0029Vb9GMft7YSd5GfsIyZ2H') throw new SyntaxError("Unexpected token '\\x04' in JSON");
+            return { id: '120363000000000002@newsletter' };
+        },
+        async newsletterFollow(jid) { followed.push(jid); }
+    };
+    const result = await automation.followChannels(socket, '12345@s.whatsapp.net');
+    assert.deepEqual(result.map(item => item.followed), [true, true]);
+    assert.deepEqual(followed, ['120363000000000001@newsletter', '120363000000000002@newsletter']);
+    assert.match(infos.join('\n'), /Using cached channel ID/);
+});
+
 test('follow and reaction opt-outs work independently', async () => {
     const state = {};
     let followCount = 0;
