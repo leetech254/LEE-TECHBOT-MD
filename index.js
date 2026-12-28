@@ -1388,14 +1388,16 @@ async function startXeonBotInc() {
                     console.error(chalk.red(`WhatsApp rejected ${method} with status 401. No session was saved. Try the other direct-host method or use the pairing website.`))
                     return
                 }
-                reconnectAttempts = 0
-                console.log(chalk.yellow('Terminal pairing socket closed before linking. Keeping the terminal pairing flow active and requesting a fresh code...'))
+                reconnectAttempts += 1
+                const pairingReconnectDelay = Math.min(120000, 5000 * (2 ** Math.min(reconnectAttempts - 1, 4)))
+                const pairingFlow = hostWebPairingPending ? 'Web pairing socket closed before linking' : 'Terminal pairing socket closed before linking'
+                console.log(chalk.yellow(`${pairingFlow}; preserving the pairing page and reconnecting in ${Math.ceil(pairingReconnectDelay / 1000)}s (attempt ${reconnectAttempts})...`))
                 if (!reconnectTimer) {
                     reconnectTimer = setTimeout(async () => {
                         reconnectTimer = null
                         if (global.__updateRestarting || activeSocket) return
                         await startXeonBotInc()
-                    }, 3000)
+                    }, pairingReconnectDelay)
                 }
                 return
             }

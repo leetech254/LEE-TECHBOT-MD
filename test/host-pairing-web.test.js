@@ -255,6 +255,13 @@ test('host pairing code reports WhatsApp rate-overlimit separately from internal
     assert.equal(response.status, 429);
     assert.match(result.error, /comes from WhatsApp, not the bot/i);
     assert.match(result.error, /rate-overlimit/i);
+    const second = await fetch(`${host.base}/api/pairing/code`, {
+        method: 'POST', headers: sameOrigin(host),
+        body: JSON.stringify({ number: '254712345678' })
+    });
+    const secondResult = await second.json();
+    assert.equal(second.status, 429);
+    assert.match(secondResult.error, /wait \d+ seconds/i);
 });
 
 test('host pairing code remains available after a page refresh until it expires', async t => {
