@@ -236,6 +236,27 @@ test('host pairing code rejects a closing WhatsApp socket with a retry message',
     assert.deepEqual(host.requestedNumbers, []);
 });
 
+test('host pairing code reports WhatsApp rate-overlimit separately from internal request conflicts', async t => {
+    const host = await withServer(t, {
+        requestPairingCode: async () => {
+            throw Object.assign(new Error('rate-overlimit'), { output: { statusCode: 429 } });
+        }
+    });
+    host.setRuntime({ ready: true, qr: 'ready-qr' });
+    await fetch(`${host.base}/api/pairing/mode`, {
+        method: 'POST', headers: sameOrigin(host),
+        body: JSON.stringify({ mode: 'code' })
+    });
+    const response = await fetch(`${host.base}/api/pairing/code`, {
+        method: 'POST', headers: sameOrigin(host),
+        body: JSON.stringify({ number: '254712345678' })
+    });
+    const result = await response.json();
+    assert.equal(response.status, 429);
+    assert.match(result.error, /comes from WhatsApp, not the bot/i);
+    assert.match(result.error, /rate-overlimit/i);
+});
+
 test('host pairing code remains available after a page refresh until it expires', async t => {
     const host = await withServer(t);
     const page = await fetch(`${host.base}/pairing`);
