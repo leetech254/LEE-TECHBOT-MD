@@ -15,6 +15,12 @@ test('common persistent volume variables are detected automatically', () => {
   assert.equal(resolveAuthDir({ PERSISTENT_DISK_PATH: '/data/panel', SERVER_PORT: '3000' }), path.resolve('/data/panel'))
 })
 
+test('Render avoids unwritable Docker auth paths without a mounted disk', () => {
+  assert.equal(resolveAuthDir({ RENDER_SERVICE_ID: 'srv-1', AUTH_DIR: '/app/auth' }), path.resolve(process.cwd(), 'auth'))
+  assert.equal(resolveAuthDir({ RENDER_SERVICE_ID: 'srv-1' }), path.resolve(process.cwd(), 'auth'))
+  assert.equal(resolveAuthDir({ RENDER_SERVICE_ID: 'srv-1', RENDER_DISK_MOUNT_PATH: '/data/render' }), path.resolve('/data/render'))
+})
+
 test('hosted fallback uses the standard container auth mount', () => {
   assert.equal(isHosted({ P_SERVER_UUID: 'server-1' }), true)
   assert.equal(resolveAuthDir({ P_SERVER_UUID: 'server-1' }), path.resolve(process.cwd(), 'auth'))
