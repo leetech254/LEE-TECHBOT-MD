@@ -83,6 +83,8 @@ test('HostKB deployment profile uses the provider port and durable auth storage'
     assert.match(dockerfile, /apt-get install -y --no-install-recommends ffmpeg/);
     assert.match(dockerfile, /ffmpeg -version/);
     assert.match(dockerfile, /ffprobe -version/);
+    assert.match(dockerfile, /mkdir -p \/app\/auth \/app\/data \/app\/temp \/app\/tmp/);
+    assert.match(dockerfile, /chown -R node:node \/app\/auth \/app\/data \/app\/temp \/app\/tmp/);
     assert.doesNotMatch(dockerfile, /FFMPEG_URL|ffmpeg\.tar\.xz|johnvansickle\.com|BtbN\/FFmpeg-Builds/);
     assert.doesNotMatch(dockerfile, /AUTH_STORE=s3/);
     assert.match(dockerfile, /VOLUME \["\/app\/auth"\]/);

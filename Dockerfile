@@ -12,8 +12,8 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -version | head -n 1 \
     && ffprobe -version | head -n 1 \
-    && mkdir -p /app/auth /app/data /app/temp \
-    && chown -R node:node /app/auth /app/data /app/temp
+    && mkdir -p /app/auth /app/data /app/temp /app/tmp \
+    && chown -R node:node /app/auth /app/data /app/temp /app/tmp
 
 COPY package*.json ./
 RUN npm install --omit=dev --no-audit --no-fund \
