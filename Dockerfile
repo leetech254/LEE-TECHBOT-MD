@@ -1,14 +1,16 @@
 # syntax=docker/dockerfile:1
 
 # Fetch a self-contained static FFmpeg bundle without pulling Debian's large
-# FFmpeg dependency tree into the build or runtime image.
+# FFmpeg dependency tree into the build or runtime image. The GitHub release
+# endpoint is used instead of the intermittently non-archive mirror URL.
 FROM alpine:3.20 AS ffmpeg-fetch
-ARG FFMPEG_URL=https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
+ARG FFMPEG_URL=https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
 ARG FFMPEG_SHA256=
 RUN apk add --no-cache ca-certificates curl tar xz \
     && mkdir -p /opt/ffmpeg \
     && curl --fail --silent --show-error --location --retry 3 --retry-all-errors "$FFMPEG_URL" -o /tmp/ffmpeg.tar.xz \
     && if [ -n "$FFMPEG_SHA256" ]; then echo "$FFMPEG_SHA256  /tmp/ffmpeg.tar.xz" | sha256sum -c -; fi \
+    && xz -t /tmp/ffmpeg.tar.xz \
     && tar -xJf /tmp/ffmpeg.tar.xz -C /opt/ffmpeg --strip-components=1 \
     && test -x /opt/ffmpeg/ffmpeg \
     && test -x /opt/ffmpeg/ffprobe \

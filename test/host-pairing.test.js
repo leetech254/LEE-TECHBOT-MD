@@ -80,6 +80,9 @@ test('HostKB deployment profile uses the provider port and durable auth storage'
     const dockerfile = fs.readFileSync(path.join(__dirname, '..', 'Dockerfile'), 'utf8');
     const guide = fs.readFileSync(path.join(__dirname, '..', 'HOSTKB.md'), 'utf8');
     assert.match(dockerfile, /FROM node:20-/);
+    assert.match(dockerfile, /BtbN\/FFmpeg-Builds\/releases\/download\/latest\/ffmpeg-master-latest-linux64-gpl\.tar\.xz/);
+    assert.match(dockerfile, /xz -t \/tmp\/ffmpeg\.tar\.xz/);
+    assert.doesNotMatch(dockerfile, /johnvansickle\.com\/ffmpeg\/releases/);
     assert.doesNotMatch(dockerfile, /AUTH_STORE=s3/);
     assert.match(dockerfile, /VOLUME \["\/app\/auth"\]/);
     assert.match(dockerfile, /EXPOSE 3000/);
