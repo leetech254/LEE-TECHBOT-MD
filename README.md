@@ -101,7 +101,7 @@ Use `npm start` for a web-capable host. The pairing service uses `PAIRING_WEB_PO
 | **Bot Hosting** | <a href="https://bot-hosting.net/?aff=leetech254"><img src="https://img.shields.io/badge/Bot%20Hosting-111827?style=for-the-badge&logo=server&logoColor=white" alt="Bot Hosting referral link"></a> |
 | **Our Platform** | [![Our Platform](https://img.shields.io/badge/-OUR_PLATFORM-2563eb?style=for-the-badge&logo=rocket&logoColor=white)](https://bothost.devs.surf) |</div>
 
-For free or panel hosting, keep `AUTH_DIR` on persistent storage. Heroku and other ephemeral hosts should use PostgreSQL so a dyno replacement does not require pairing again.
+For free or panel hosting, keep `AUTH_DIR` on persistent storage. On Render, configure `RENDER_EXTERNAL_URL` (or the service hostname), `HEALTHCHECK_AUTO_PING=true`, and a managed PostgreSQL `DATABASE_URL` with `AUTH_STORE=postgres`; the bot restores the WhatsApp auth snapshot before connecting and synchronizes credential updates automatically. The internal `/health` heartbeat can help with provider idle policies, but it cannot prevent provider maintenance, redeploys, or plan-level suspension.
 
 ## Useful commands
 

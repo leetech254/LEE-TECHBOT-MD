@@ -391,6 +391,7 @@ function resolveHealthHeartbeatUrl(env = process.env) {
         env.HOST_URL,
         env.SERVICE_URL,
         env.RENDER_EXTERNAL_URL,
+        env.RENDER_EXTERNAL_HOSTNAME,
         env.LEETEC_PUBLIC_URL,
         env.LEE_TECH_PUBLIC_URL,
         env.HEROKU_APP_NAME ? `https://${env.HEROKU_APP_NAME}.herokuapp.com` : '',
